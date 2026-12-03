@@ -24,7 +24,7 @@
     "react-dom": "19.2.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261008.1",
+    "@cloudflare/workers-types": "5.20261201.1",
     "@playwright/test": "1.61.0",
     "@tailwindcss/vite": "4.3.1",
     "@testing-library/dom": "10.4.1",
@@ -35,11 +35,16 @@
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "5.0.4",
     "@vitest/coverage-v8": "4.1.11",
-    "happy-dom": "20.10.6",
+    "happy-dom": "21.0.4",
     "tailwindcss": "4.3.1",
     "typescript": "^5.7.2",
     "vite": "^6.0.5",
     "vitest": "4.1.11",
-    "wrangler": "4.149.0"
+    "wrangler": "4.170.0"
+  },
+  "overrides": {
+    "miniflare": {
+      "ws": "8.23.1"
+    }
   }
 }
