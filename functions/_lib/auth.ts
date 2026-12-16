@@ -162,6 +162,27 @@ export async function verifyPassphrase(token: string, env: AuthEnv): Promise<boo
   return timingSafeEqual(ta, tb);
 }
 
+// パスフレーズの総当たり対策。IP ごとの失敗回数を SCHEDULE_KV に TTL 付きで数える。
+// 上限に達したら正しいパスフレーズでも窓が明けるまで受け付けない（KV 書き込みも止まる）。
+const PASSPHRASE_MAX_FAILURES = 10;
+const PASSPHRASE_WINDOW_SEC = 15 * 60;
+
+export type PassphraseCheck = 'ok' | 'invalid' | 'locked';
+
+function passphraseFailureKey(request: Request): string {
+  return `ratelimit:passphrase:${request.headers.get('cf-connecting-ip') ?? 'unknown'}`;
+}
+
+/** 試行回数の上限つきでパスフレーズを照合する。ログインと Bearer フォールバックの両方が使う。 */
+export async function checkPassphrase(request: Request, token: string, env: AuthEnv): Promise<PassphraseCheck> {
+  const key = passphraseFailureKey(request);
+  const failures = Number((await env.SCHEDULE_KV.get(key)) ?? '0') || 0;
+  if (failures >= PASSPHRASE_MAX_FAILURES) return 'locked';
+  if (await verifyPassphrase(token, env)) return 'ok';
+  await env.SCHEDULE_KV.put(key, String(failures + 1), { expirationTtl: PASSPHRASE_WINDOW_SEC });
+  return 'invalid';
+}
+
 // ---- リクエストから Bearer 抽出 ----
 export function bearerToken(request: Request): string | null {
   const header = request.headers.get('authorization') ?? '';
@@ -177,8 +198,7 @@ export async function isAuthorized(request: Request, env: AuthEnv): Promise<bool
   const token = bearerToken(request);
   if (!token) return false;
   if (await verifySession(token, env)) return true;
-  if (await verifyPassphrase(token, env)) return true; // 移行フォールバック
-  return false;
+  return (await checkPassphrase(request, token, env)) === 'ok'; // 移行フォールバック
 }
 
 // ---- WebAuthn の RP 設定（リクエストのホストから導出。localhost/pages.dev 両対応） ----

@@ -3,6 +3,7 @@ import {
   type AuthEnv,
   b64urlDecode,
   b64urlEncode,
+  checkPassphrase,
   isAuthorized,
   issueChallengeToken,
   issueSession,
@@ -11,8 +12,16 @@ import {
   verifySession,
 } from './auth';
 
+function memoryKv(): KVNamespace {
+  const store = new Map<string, string>();
+  return {
+    get: async (key: string) => store.get(key) ?? null,
+    put: async (key: string, value: string) => void store.set(key, value),
+  } as unknown as KVNamespace;
+}
+
 const env: AuthEnv = {
-  SCHEDULE_KV: {} as never,
+  SCHEDULE_KV: memoryKv(),
   APP_PASSPHRASE: 'correct horse battery staple',
   SESSION_SECRET: 'test-session-secret-xxxxxxxxxxxxxxxx',
 };
@@ -104,5 +113,32 @@ describe('isAuthorized', () => {
   test('Authorizationヘッダ無しは拒否', async () => {
     const req = new Request('https://nozei-schedule.pages.dev/api/schedule');
     expect(await isAuthorized(req, env)).toBe(false);
+  });
+});
+
+describe('checkPassphrase（総当たり対策）', () => {
+  const fromIp = (ip: string) =>
+    new Request('https://nozei-schedule.pages.dev/api/auth/passphrase/login', {
+      method: 'POST',
+      headers: { 'cf-connecting-ip': ip },
+    });
+
+  test('同じ IP で 10 回失敗すると正しいパスフレーズも locked になり、別 IP は影響を受けない', async () => {
+    const limited = { ...env, SCHEDULE_KV: memoryKv() };
+    for (let i = 0; i < 10; i++) {
+      expect(await checkPassphrase(fromIp('203.0.113.1'), 'wrong', limited)).toBe('invalid');
+    }
+    expect(await checkPassphrase(fromIp('203.0.113.1'), 'correct horse battery staple', limited)).toBe('locked');
+    expect(await checkPassphrase(fromIp('203.0.113.2'), 'correct horse battery staple', limited)).toBe('ok');
+  });
+
+  test('Bearer の生パスフレーズも同じ上限で止まる', async () => {
+    const limited = { ...env, SCHEDULE_KV: memoryKv() };
+    const req = (token: string) =>
+      new Request('https://nozei-schedule.pages.dev/api/schedule', {
+        headers: { authorization: `Bearer ${token}`, 'cf-connecting-ip': '203.0.113.3' },
+      });
+    for (let i = 0; i < 10; i++) expect(await isAuthorized(req(`guess-${i}`), limited)).toBe(false);
+    expect(await isAuthorized(req('correct horse battery staple'), limited)).toBe(false);
   });
 });

@@ -49,6 +49,7 @@ export async function loginWithPasskey(): Promise<string> {
 export async function loginWithPassphrase(passphrase: string): Promise<string> {
   const res = await postJson(`${AUTH}/passphrase/login`, { passphrase });
   if (res.status === 401) throw new Error('リカバリコードが違います');
+  if (res.status === 429) throw new Error('試行回数が多すぎます。15分ほど待ってから再度お試しください');
   if (!res.ok) throw new Error('ログインに失敗しました');
   return readSessionToken(res);
 }
