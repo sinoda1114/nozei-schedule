@@ -7,3 +7,6 @@ APP_PASSPHRASE=change-me-to-a-long-random-passphrase
 ANALYZER_API_KEY=
 # 省略時は gemini-3.1-flash-lite
 ANALYZER_MODEL=
+
+# ローカル開発で Cloudflare Access の代わりに使う email（localhost へのリクエストでのみ有効）。
+# DEV_USER_EMAIL=you@example.com

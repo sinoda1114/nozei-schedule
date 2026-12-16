@@ -2,12 +2,13 @@
 // POST multipart/form-data (field "file": JPG/PNG/MP4)
 //   -> 媒体を解析し、納付予定の候補(ProposedItem[])を返す。
 //
-// 認証: _lib/auth の isAuthorized（セッショントークン）。
+// 認証: 検証済み Access JWT（_lib/cfAccess）または _lib/auth の isAuthorized（セッショントークン）。
 // 解析: いまは StubAnalyzer（モック）。キー秘匿のためサーバ側で実行する設計。
 //       APIキー(ANALYZER_API_KEY)は後で Pages secret として設定し createAnalyzer で分岐する。
 
 import { createAnalyzer } from '../_lib/analyzer';
-import { type AuthEnv, cfAccessEmail, isAuthorized, json } from '../_lib/auth';
+import { type AuthEnv, isAuthorized, json } from '../_lib/auth';
+import { cfAccessEmail } from '../_lib/cfAccess';
 import { MAX_MEDIA_BYTES, detectMediaType, validateMedia } from '../../src/analyze/types';
 
 interface AnalyzeEnv extends AuthEnv {
@@ -23,7 +24,7 @@ interface PagesContext {
 }
 
 export const onRequestPost = async ({ request, env }: PagesContext): Promise<Response> => {
-  const authenticated = cfAccessEmail(request, env) !== null || (await isAuthorized(request, env));
+  const authenticated = (await cfAccessEmail(request, env)) !== null || (await isAuthorized(request, env));
   if (!authenticated) return json({ error: 'unauthorized' }, 401);
 
   // multipart 全体をパースする前に Content-Length で粗く弾く（巨大ボディのパース回避）。

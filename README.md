@@ -10,9 +10,10 @@
 - 認証: 本番は Cloudflare Access（Zero Trust）をホスト名全体に適用済み。
   アプリ層はさらにパスキー(WebAuthn/FIDO2) を主、リカバリコード（旧称パスフレーズ）を保険に、
   二重で認証する。ログイン成功で HMAC 署名セッショントークンを発行し `Authorization: Bearer` で送る。
-  `functions/_lib/auth.ts` の `cfAccessEmail()` は Cloudflare Access が付与する
-  `CF-Access-Authenticated-User-Email` ヘッダーを読むが、JWT (`Cf-Access-Jwt-Assertion`) の
-  署名検証は未実装（Cloudflare Access がホスト名を経由しない到達経路を許さない前提に依存している）。
+  `functions/_lib/cfAccess.ts` の `cfAccessEmail()` は `Cf-Access-Jwt-Assertion`（または
+  `CF_Authorization` クッキー）の JWT を、チームの JWKS で署名検証し、`aud`・`iss`・期限を確かめてから
+  email を取り出す。`CF-Access-Authenticated-User-Email` ヘッダーは読まない。
+  設定は `wrangler.toml` の `[vars]`（`CF_ACCESS_TEAM_DOMAIN` / `CF_ACCESS_AUD`。AUD はカンマ区切りで複数可）。
 
 ## 機能
 

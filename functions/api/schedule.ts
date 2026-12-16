@@ -3,7 +3,7 @@
 // PUT  -> 受け取ったJSONを検証し、楽観ロックを通過した場合のみ KV に保存
 //
 // 認証（2モード）:
-//   CF Access モード: CF-Access-Authenticated-User-Email ヘッダーを使用（本番）
+//   CF Access モード: 検証済み Access JWT の email を使用（本番。_lib/cfAccess）
 //   レガシーモード:   旧パスフレーズ/セッショントークン（レガシークライアント向け）
 //   ローカル開発:     DEV_USER_EMAIL 環境変数で代替
 //
@@ -20,7 +20,8 @@ import {
   evaluatePrecondition,
   readStoredUpdatedAt,
 } from '../../src/lib/concurrency';
-import { type AuthEnv, cfAccessEmail, isAuthorized, json } from '../_lib/auth';
+import { type AuthEnv, isAuthorized, json } from '../_lib/auth';
+import { cfAccessEmail } from '../_lib/cfAccess';
 
 interface PagesContext {
   request: Request;
@@ -52,12 +53,12 @@ const VALID_CATEGORIES = new Set([
 
 /**
  * リクエストを認証して KV キーを解決する。
- * - CF Access ヘッダーあり / DEV_USER_EMAIL あり → per-user キー
+ * - 検証済み Access JWT あり / localhost で DEV_USER_EMAIL あり → per-user キー
  * - 旧パスフレーズ認証成功 → レガシー共有キー（CF Access 設定前の移行期間フォールバック）
  * - 未認証 → null
  */
 async function resolveKvKey(request: Request, env: AuthEnv): Promise<string | null> {
-  const email = cfAccessEmail(request, env);
+  const email = await cfAccessEmail(request, env);
   if (email) return kvKeyForUser(email);
   if (await isAuthorized(request, env)) return KV_KEY_LEGACY;
   return null;
