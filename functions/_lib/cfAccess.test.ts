@@ -161,4 +161,26 @@ describe('cfAccessIdentity', () => {
     expect(results).toEqual(Array(5).fill('owner@example.com'));
     expect(certs).toHaveBeenCalledTimes(1);
   });
+
+  test('未知の kid での取り直しに失敗しても、前回の鍵で検証を続け、60 秒は取り直さない', async () => {
+    const team = 'rotate.cloudflareaccess.com';
+    const rotate = { CF_ACCESS_TEAM_DOMAIN: team, CF_ACCESS_AUD: AUD };
+    const certs = vi.fn(async () => Response.json({ keys: [{ ...publicJwk, kid: KID }] }));
+    vi.stubGlobal('fetch', certs);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const claims = validClaims({ iss: `https://${team}` });
+    const good = await signJwt(claims);
+    const unknownKid = await signJwt(claims, 'attacker-kid');
+    const check = (jwt: string, at: number) => cfAccessEmail(req({ 'cf-access-jwt-assertion': jwt }), rotate, at);
+
+    expect(await check(good, NOW_MS)).toBe('owner@example.com');
+    certs.mockImplementation(async () => new Response('', { status: 503 }));
+
+    expect(await check(unknownKid, NOW_MS + 61_000)).toBe('invalid');
+    expect(certs).toHaveBeenCalledTimes(2);
+    expect(await check(good, NOW_MS + 62_000)).toBe('owner@example.com');
+    for (let i = 0; i < 5; i++) expect(await check(unknownKid, NOW_MS + 63_000)).toBe('invalid');
+    expect(certs).toHaveBeenCalledTimes(2);
+  });
 });
+

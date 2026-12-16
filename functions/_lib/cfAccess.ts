@@ -26,14 +26,18 @@ const JWKS_MIN_REFETCH_MS = 60 * 1000;
 
 const RS256 = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' } as const;
 
-interface JwksCacheEntry {
-  keys: Promise<Map<string, CryptoKey>>;
+interface JwksState {
+  /** 最後に取得に成功した鍵。取り直しに失敗しても捨てない。 */
+  keys: Map<string, CryptoKey> | null;
   fetchedAt: number;
-  failed: boolean;
+  /** 最後に取得を試みた時刻（成否を問わない）。取り直しの間隔の基準。 */
+  attemptedAt: number;
+  /** 取得中の Promise。同時要求の取得を 1 本にまとめる。 */
+  inflight: Promise<Map<string, CryptoKey>> | null;
 }
 
-// isolate ごとのキャッシュ。キーは JWKS の URL。取得中の Promise も入れて同時取得を 1 本にまとめる。
-const jwksCache = new Map<string, JwksCacheEntry>();
+// isolate ごとの状態。キーは JWKS の URL。
+const jwksStates = new Map<string, JwksState>();
 
 /** JWKS を取得できなかった（Access 側の障害）。JWT の不正とは区別して呼び出し元で 503 にする。 */
 export class AccessUnavailableError extends Error {}
@@ -82,32 +86,46 @@ async function loadJwks(url: string): Promise<Map<string, CryptoKey>> {
   return keys;
 }
 
-function startFetch(url: string, now: number): JwksCacheEntry {
-  const entry: JwksCacheEntry = { keys: loadJwks(url), fetchedAt: now, failed: false };
-  entry.keys.catch(() => {
-    entry.failed = true;
+function refresh(url: string, state: JwksState, now: number): Promise<Map<string, CryptoKey>> {
+  if (state.inflight) return state.inflight;
+  state.attemptedAt = now;
+  const inflight = loadJwks(url).then((keys) => {
+    state.keys = keys;
+    state.fetchedAt = now;
+    return keys;
   });
-  jwksCache.set(url, entry);
-  return entry;
+  state.inflight = inflight;
+  inflight
+    .finally(() => {
+      state.inflight = null;
+    })
+    .catch(() => {});
+  return inflight;
 }
 
+/**
+ * kid に対応する公開鍵。取得は初回・TTL 切れ・未知の kid（鍵ローテーション）のときだけ行い、
+ * 前回の試行から JWKS_MIN_REFETCH_MS 経つまでは取り直さない。取り直しに失敗しても前回の鍵を使い続け、
+ * 一度も取得できていないときだけ AccessUnavailableError を投げる。
+ */
 async function keyForKid(teamDomain: string, kid: string, now: number): Promise<CryptoKey | null> {
   const url = `https://${teamDomain}/cdn-cgi/access/certs`;
-  let entry = jwksCache.get(url);
-  const age = entry ? now - entry.fetchedAt : Infinity;
-  if (!entry || age > JWKS_TTL_MS || (entry.failed && age > JWKS_MIN_REFETCH_MS)) {
-    entry = startFetch(url, now);
+  let state = jwksStates.get(url);
+  if (!state) {
+    state = { keys: null, fetchedAt: 0, attemptedAt: -Infinity, inflight: null };
+    jwksStates.set(url, state);
   }
-  let keys: Map<string, CryptoKey>;
-  try {
-    keys = await entry.keys;
-  } catch (err) {
-    throw err instanceof AccessUnavailableError ? err : new AccessUnavailableError(String(err));
+  const stale = !state.keys || now - state.fetchedAt > JWKS_TTL_MS || !state.keys.has(kid);
+  const mayRetry = now - state.attemptedAt > JWKS_MIN_REFETCH_MS;
+  if (state.inflight || (stale && mayRetry)) {
+    try {
+      await refresh(url, state, now);
+    } catch (err) {
+      console.error('cloudflare access certs refresh failed', err);
+    }
   }
-  if (!keys.has(kid) && now - entry.fetchedAt > JWKS_MIN_REFETCH_MS && jwksCache.get(url) === entry) {
-    keys = await startFetch(url, now).keys; // 鍵ローテーション直後
-  }
-  return keys.get(kid) ?? null;
+  if (!state.keys) throw new AccessUnavailableError('cloudflare access certs unavailable');
+  return state.keys.get(kid) ?? null;
 }
 
 function b64urlBytes(segment: string): Uint8Array<ArrayBuffer> {
