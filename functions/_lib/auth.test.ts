@@ -1,6 +1,7 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   type AuthEnv,
+  authenticate,
   b64urlDecode,
   b64urlEncode,
   checkPassphrase,
@@ -140,5 +141,42 @@ describe('checkPassphrase（総当たり対策）', () => {
       });
     for (let i = 0; i < 10; i++) expect(await isAuthorized(req(`guess-${i}`), limited)).toBe(false);
     expect(await isAuthorized(req('correct horse battery staple'), limited)).toBe(false);
+  });
+});
+
+describe('authenticate', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const accessEnv: AuthEnv = {
+    ...env,
+    SCHEDULE_KV: memoryKv(),
+    CF_ACCESS_TEAM_DOMAIN: 'authenticate-test.cloudflareaccess.com',
+    CF_ACCESS_AUD: 'aud',
+  };
+  const b64json = (v: unknown) => b64urlEncode(new TextEncoder().encode(JSON.stringify(v)));
+  const wellFormedJwt = `${b64json({ alg: 'RS256', kid: 'k' })}.${b64json({ email: 'x@example.com' })}.c2ln`;
+
+  async function withSession(headers: Record<string, string>): Promise<Request> {
+    return new Request('https://nozei-schedule.pages.dev/api/schedule', {
+      headers: { authorization: `Bearer ${await issueSession(env)}`, ...headers },
+    });
+  }
+
+  test('JWT が無ければセッションで app として通す', async () => {
+    expect(await authenticate(await withSession({}), accessEnv)).toEqual({ kind: 'app' });
+  });
+
+  test('JWT が不正なら、セッションが有効でも 401（旧共有キーへ回さない）', async () => {
+    const res = await authenticate(await withSession({ 'cf-access-jwt-assertion': 'a.b.c' }), accessEnv);
+    expect(res).toBeInstanceOf(Response);
+    expect((res as Response).status).toBe(401);
+  });
+
+  test('JWKS を取得できなければ、セッションが有効でも 503', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await authenticate(await withSession({ 'cf-access-jwt-assertion': wellFormedJwt }), accessEnv);
+    expect(res).toBeInstanceOf(Response);
+    expect((res as Response).status).toBe(503);
   });
 });

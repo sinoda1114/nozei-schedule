@@ -7,9 +7,8 @@
 // 設定（wrangler.toml [vars]。秘密ではない）:
 //   CF_ACCESS_TEAM_DOMAIN  例: sinoda1114.cloudflareaccess.com
 //   CF_ACCESS_AUD          Access アプリの AUD タグ。複数アプリ（本番とプレビュー）を許すならカンマ区切り
-// どちらかが無ければ Access 経路は常に null（パスフレーズ/パスキー認証へフォールバック）。
+// どちらかが無ければ Access 経路は absent（パスフレーズ/パスキー認証へフォールバック）。
 
-import { b64urlDecode } from './auth';
 
 export interface CfAccessEnv {
   CF_ACCESS_TEAM_DOMAIN?: string;
@@ -28,12 +27,16 @@ const JWKS_MIN_REFETCH_MS = 60 * 1000;
 const RS256 = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' } as const;
 
 interface JwksCacheEntry {
-  keys: Map<string, CryptoKey>;
+  keys: Promise<Map<string, CryptoKey>>;
   fetchedAt: number;
+  failed: boolean;
 }
 
-// isolate ごとのキャッシュ。キーは JWKS の URL。
+// isolate ごとのキャッシュ。キーは JWKS の URL。取得中の Promise も入れて同時取得を 1 本にまとめる。
 const jwksCache = new Map<string, JwksCacheEntry>();
+
+/** JWKS を取得できなかった（Access 側の障害）。JWT の不正とは区別して呼び出し元で 503 にする。 */
+export class AccessUnavailableError extends Error {}
 
 interface AccessConfig {
   teamDomain: string;
@@ -67,16 +70,23 @@ function tokenFromRequest(request: Request): string | null {
   return null;
 }
 
-async function fetchJwks(url: string, now: number): Promise<JwksCacheEntry> {
+async function loadJwks(url: string): Promise<Map<string, CryptoKey>> {
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`access certs ${res.status}`);
+  if (!res.ok) throw new AccessUnavailableError(`access certs ${res.status}`);
   const body = (await res.json()) as { keys?: (JsonWebKey & { kid?: string })[] };
   const keys = new Map<string, CryptoKey>();
   for (const jwk of body.keys ?? []) {
     if (!jwk.kid || jwk.kty !== 'RSA') continue;
     keys.set(jwk.kid, await crypto.subtle.importKey('jwk', jwk, RS256, false, ['verify']));
   }
-  const entry = { keys, fetchedAt: now };
+  return keys;
+}
+
+function startFetch(url: string, now: number): JwksCacheEntry {
+  const entry: JwksCacheEntry = { keys: loadJwks(url), fetchedAt: now, failed: false };
+  entry.keys.catch(() => {
+    entry.failed = true;
+  });
   jwksCache.set(url, entry);
   return entry;
 }
@@ -84,17 +94,30 @@ async function fetchJwks(url: string, now: number): Promise<JwksCacheEntry> {
 async function keyForKid(teamDomain: string, kid: string, now: number): Promise<CryptoKey | null> {
   const url = `https://${teamDomain}/cdn-cgi/access/certs`;
   let entry = jwksCache.get(url);
-  if (!entry || now - entry.fetchedAt > JWKS_TTL_MS) {
-    entry = await fetchJwks(url, now);
-  } else if (!entry.keys.has(kid) && now - entry.fetchedAt > JWKS_MIN_REFETCH_MS) {
-    entry = await fetchJwks(url, now); // 鍵ローテーション直後
+  const age = entry ? now - entry.fetchedAt : Infinity;
+  if (!entry || age > JWKS_TTL_MS || (entry.failed && age > JWKS_MIN_REFETCH_MS)) {
+    entry = startFetch(url, now);
   }
-  return entry.keys.get(kid) ?? null;
+  let keys: Map<string, CryptoKey>;
+  try {
+    keys = await entry.keys;
+  } catch (err) {
+    throw err instanceof AccessUnavailableError ? err : new AccessUnavailableError(String(err));
+  }
+  if (!keys.has(kid) && now - entry.fetchedAt > JWKS_MIN_REFETCH_MS && jwksCache.get(url) === entry) {
+    keys = await startFetch(url, now).keys; // 鍵ローテーション直後
+  }
+  return keys.get(kid) ?? null;
+}
+
+function b64urlBytes(segment: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(segment.replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 
 function decodeJson(segment: string): Record<string, unknown> | null {
   try {
-    const value: unknown = JSON.parse(new TextDecoder().decode(b64urlDecode(segment)));
+    const value: unknown = JSON.parse(new TextDecoder().decode(b64urlBytes(segment)));
     return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
   } catch {
     return null;
@@ -114,7 +137,7 @@ async function verifiedEmail(token: string, config: AccessConfig, nowMs: number)
   if (!key) return null;
   let signature: Uint8Array<ArrayBuffer>;
   try {
-    signature = b64urlDecode(s);
+    signature = b64urlBytes(s);
   } catch {
     return null;
   }
@@ -133,25 +156,26 @@ async function verifiedEmail(token: string, config: AccessConfig, nowMs: number)
 }
 
 /**
- * Cloudflare Access で認証済みの利用者 email。
- * JWT を検証できたときだけ返す。設定不足・JWT 無し・検証失敗・JWKS 取得失敗は null。
- * DEV_USER_EMAIL は localhost へのリクエストでのみ使う（wrangler pages dev 用）。
+ * Cloudflare Access による利用者の識別結果。
+ * - absent: JWT が無い、または Access の設定が無い（他の認証方式へ回してよい）
+ * - verified: 署名・aud・iss・期限を検証できた JWT の email
+ * - invalid: JWT はあるが検証に失敗した（他の認証方式へ回さず拒否する）
+ * JWKS を取得できないときは AccessUnavailableError を投げる。
  */
-export async function cfAccessEmail(
+export type AccessIdentity = { kind: 'absent' } | { kind: 'verified'; email: string } | { kind: 'invalid' };
+
+/** DEV_USER_EMAIL は localhost へのリクエストでのみ使う（wrangler pages dev 用）。 */
+export async function cfAccessIdentity(
   request: Request,
   env: CfAccessEnv,
   nowMs: number = Date.now(),
-): Promise<string | null> {
+): Promise<AccessIdentity> {
   const devEmail = env.DEV_USER_EMAIL?.trim().toLowerCase();
-  if (devEmail && LOCAL_HOSTS.has(new URL(request.url).hostname)) return devEmail;
+  if (devEmail && LOCAL_HOSTS.has(new URL(request.url).hostname)) return { kind: 'verified', email: devEmail };
 
   const config = readConfig(env);
   const token = tokenFromRequest(request);
-  if (!config || !token) return null;
-  try {
-    return await verifiedEmail(token, config, nowMs);
-  } catch (err) {
-    console.error('cf access jwt verification failed', err);
-    return null;
-  }
+  if (!config || !token) return { kind: 'absent' };
+  const email = await verifiedEmail(token, config, nowMs);
+  return email ? { kind: 'verified', email } : { kind: 'invalid' };
 }
