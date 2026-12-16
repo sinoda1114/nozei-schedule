@@ -4,7 +4,12 @@
 // - GeminiAnalyzer: Gemini で画像/動画を解析して候補を抽出（キーは env から、コードに埋めない）。
 // createAnalyzer(env) が ANALYZER_API_KEY の有無で両者を切り替える。差し替え点はこのファイルに閉じる。
 
-import { INLINE_MAX_BYTES, type AnalyzeResult, sanitizeProposedList } from '../../src/analyze/types';
+import {
+  INLINE_MAX_BYTES,
+  MAX_PROPOSED_ITEMS,
+  type AnalyzeResult,
+  sanitizeProposedList,
+} from '../../src/analyze/types';
 
 export interface MediaInput {
   bytes: ArrayBuffer;
@@ -99,6 +104,12 @@ const RESPONSE_SCHEMA = {
   },
 } as const;
 
+// 1候補の JSON はキーと記号で約 60 トークン、label と note を日本語で 300 字ほど書いても 400 に収まる。
+// 上限件数ぶんを超えた出力は sanitizeProposedList が捨てるので、それ以上は生成させない（課金の上限）。
+// 打ち切られた JSON はパースに失敗し、空の候補になる。
+const TOKENS_PER_PROPOSED_ITEM = 400;
+const MAX_OUTPUT_TOKENS = MAX_PROPOSED_ITEMS * TOKENS_PER_PROPOSED_ITEM;
+
 /** Gemini generateContent のレスポンスから候補テキスト(JSON)を取り出す（純粋）。 */
 export function extractGeminiText(response: unknown): string {
   const r = (response ?? {}) as {
@@ -133,6 +144,7 @@ export class GeminiAnalyzer implements Analyzer {
       generationConfig: {
         responseMimeType: 'application/json',
         responseSchema: RESPONSE_SCHEMA,
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
       },
     };
     const res = await fetch(url, {

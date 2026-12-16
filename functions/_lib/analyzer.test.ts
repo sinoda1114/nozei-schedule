@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { GeminiAnalyzer, StubAnalyzer, createAnalyzer, extractGeminiText } from './analyzer';
 
 describe('extractGeminiText', () => {
@@ -44,5 +44,23 @@ describe('StubAnalyzer', () => {
       fileName: 'a.mp4',
     });
     expect(r.items[0].label).toContain('動画');
+  });
+});
+
+describe('GeminiAnalyzer', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test('出力トークン上限を付けて generateContent を呼ぶ', async () => {
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json({ candidates: [{ content: { parts: [{ text: '[]' }] } }] }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer;
+    await new GeminiAnalyzer('k').analyze({ bytes: png, contentType: 'image/png', fileName: 'a.png' });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body.generationConfig.maxOutputTokens).toBeGreaterThan(0);
+    expect(body.generationConfig.maxOutputTokens).toBeLessThanOrEqual(8192);
   });
 });
