@@ -4,23 +4,12 @@
 //
 // _lib/ は先頭アンダースコアのため Pages はルートとして公開しない（共有コード置き場）。
 
-export interface AuthEnv {
+import { type AccessIdentity, AccessUnavailableError, type CfAccessEnv, cfAccessIdentity } from './cfAccess';
+
+export interface AuthEnv extends CfAccessEnv {
   SCHEDULE_KV: KVNamespace;
   APP_PASSPHRASE?: string;
   SESSION_SECRET?: string;
-  DEV_USER_EMAIL?: string; // ローカル開発用: CF Access の代替
-}
-
-/**
- * CF Access が付与するヘッダーからユーザーの email を取得する。
- * ローカル開発時は DEV_USER_EMAIL を使う。
- * CF Access が未設定（本番移行期間中）は null を返す。
- */
-export function cfAccessEmail(request: Request, env: AuthEnv): string | null {
-  const header = request.headers.get('CF-Access-Authenticated-User-Email');
-  if (header && header.trim() !== '') return header.trim().toLowerCase();
-  if (env.DEV_USER_EMAIL?.trim()) return env.DEV_USER_EMAIL.trim().toLowerCase();
-  return null;
 }
 
 const enc = new TextEncoder();
@@ -190,6 +179,28 @@ export async function isAuthorized(request: Request, env: AuthEnv): Promise<bool
   if (await verifySession(token, env)) return true;
   if (await verifyPassphrase(token, env)) return true; // 移行フォールバック
   return false;
+}
+
+/** 認証済みの主体。Access の利用者か、アプリのセッション/リカバリコードの利用者か。 */
+export type Principal = { kind: 'access'; email: string } | { kind: 'app' };
+
+/**
+ * Access JWT を優先して認証する。JWT が無いときだけアプリの認証（isAuthorized）へ回す。
+ * JWT があって検証に失敗したら 401、JWKS を取得できなければ 503 の Response を返す
+ * （どちらもアプリの認証へは回さない。回すと保存先が旧共有キーへ黙って切り替わる）。
+ */
+export async function authenticate(request: Request, env: AuthEnv): Promise<Principal | Response> {
+  let identity: AccessIdentity;
+  try {
+    identity = await cfAccessIdentity(request, env);
+  } catch (err) {
+    if (!(err instanceof AccessUnavailableError)) throw err;
+    console.error('cloudflare access certs unavailable', err);
+    return json({ error: 'access verification unavailable' }, 503);
+  }
+  if (identity.kind === 'verified') return { kind: 'access', email: identity.email };
+  if (identity.kind === 'invalid') return unauthorized();
+  return (await isAuthorized(request, env)) ? { kind: 'app' } : unauthorized();
 }
 
 // ---- WebAuthn の RP 設定（リクエストのホストから導出。localhost/pages.dev 両対応） ----

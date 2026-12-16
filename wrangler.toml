@@ -12,3 +12,10 @@ id = "9cac4dc3a8f14cb3b65b7079e3c640c8"
 # 認証用パスフレーズは秘密情報なのでここには書かない。
 # 本番: `wrangler pages secret put APP_PASSPHRASE`
 # ローカル: .dev.vars に APP_PASSPHRASE=... を置く（.gitignore 済み）
+
+# Cloudflare Access の JWT 検証用（秘密ではない。functions/_lib/cfAccess.ts が使う）。
+# AUD は Zero Trust > Access > Applications の該当アプリの「Application Audience (AUD) Tag」。
+# プレビュー用に別の Access アプリを作った場合は、その AUD をカンマ区切りで足す。
+[vars]
+CF_ACCESS_TEAM_DOMAIN = "sinoda1114.cloudflareaccess.com"
+CF_ACCESS_AUD = "b544090bafed742504e1072177701fcc7c80d51d3b6c0c092f36e43a2e0b5e3f"

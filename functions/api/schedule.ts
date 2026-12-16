@@ -3,7 +3,7 @@
 // PUT  -> 受け取ったJSONを検証し、楽観ロックを通過した場合のみ KV に保存
 //
 // 認証（2モード）:
-//   CF Access モード: CF-Access-Authenticated-User-Email ヘッダーを使用（本番）
+//   CF Access モード: 検証済み Access JWT の email を使用（本番。_lib/cfAccess）
 //   レガシーモード:   旧パスフレーズ/セッショントークン（レガシークライアント向け）
 //   ローカル開発:     DEV_USER_EMAIL 環境変数で代替
 //
@@ -20,7 +20,7 @@ import {
   evaluatePrecondition,
   readStoredUpdatedAt,
 } from '../../src/lib/concurrency';
-import { type AuthEnv, cfAccessEmail, isAuthorized, json } from '../_lib/auth';
+import { type AuthEnv, authenticate, json } from '../_lib/auth';
 
 interface PagesContext {
   request: Request;
@@ -51,16 +51,14 @@ const VALID_CATEGORIES = new Set([
 ]);
 
 /**
- * リクエストを認証して KV キーを解決する。
- * - CF Access ヘッダーあり / DEV_USER_EMAIL あり → per-user キー
- * - 旧パスフレーズ認証成功 → レガシー共有キー（CF Access 設定前の移行期間フォールバック）
- * - 未認証 → null
+ * リクエストを認証して KV キーを解決する。拒否はエラーの Response で返す。
+ * - 検証済み Access JWT / localhost で DEV_USER_EMAIL → per-user キー
+ * - JWT 無しでセッション/旧パスフレーズ認証成功 → レガシー共有キー（CF Access 設定前の移行期間フォールバック）
  */
-async function resolveKvKey(request: Request, env: AuthEnv): Promise<string | null> {
-  const email = cfAccessEmail(request, env);
-  if (email) return kvKeyForUser(email);
-  if (await isAuthorized(request, env)) return KV_KEY_LEGACY;
-  return null;
+async function resolveKvKey(request: Request, env: AuthEnv): Promise<string | Response> {
+  const principal = await authenticate(request, env);
+  if (principal instanceof Response) return principal;
+  return principal.kind === 'access' ? kvKeyForUser(principal.email) : KV_KEY_LEGACY;
 }
 
 /** 保存前の最小バリデーション。items が配列かつ上限内かだけ確認する。 */
@@ -102,7 +100,7 @@ function sanitizeItem(input: unknown): Record<string, unknown> {
 
 export const onRequestGet = async ({ request, env }: PagesContext): Promise<Response> => {
   const kvKey = await resolveKvKey(request, env);
-  if (!kvKey) return json({ error: 'unauthorized' }, 401);
+  if (kvKey instanceof Response) return kvKey;
 
   let stored = await env.SCHEDULE_KV.get(kvKey);
 
@@ -120,7 +118,7 @@ export const onRequestGet = async ({ request, env }: PagesContext): Promise<Resp
 
 export const onRequestPut = async ({ request, env }: PagesContext): Promise<Response> => {
   const kvKey = await resolveKvKey(request, env);
-  if (!kvKey) return json({ error: 'unauthorized' }, 401);
+  if (kvKey instanceof Response) return kvKey;
 
   const raw = await request.text();
   if (raw.length > MAX_BODY_BYTES) return json({ error: 'payload too large' }, 413);
