@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "description": "個人事業の納税スケジュール管理アプリ (Cloudflare Pages + KV)",
   "scripts": {
     "dev": "vite",
