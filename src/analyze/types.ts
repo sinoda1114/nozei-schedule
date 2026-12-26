@@ -4,11 +4,10 @@
 import { isTaxCategory, type ScheduleItem, type TaxCategory } from '../types';
 
 /** 受け付ける媒体の MIME 種別。 */
-export const SUPPORTED_MEDIA_TYPES = ['image/jpeg', 'image/png', 'video/mp4'] as const;
+const SUPPORTED_MEDIA_TYPES = ['image/jpeg', 'image/png', 'video/mp4'] as const;
 export type SupportedMediaType = (typeof SUPPORTED_MEDIA_TYPES)[number];
 
-/** 最大サイズ（50MB）。inline(約20MB上限)を超える動画は Gemini File API 経由で扱う。
- * これ以上の大容量は将来クライアント直アップロード(R2/File API)へ（側では未対応）。 */
+/** 最大サイズ（50MB）。inline(約20MB上限)を超える動画は Gemini File API 経由で扱う。 */
 export const MAX_MEDIA_BYTES = 50 * 1024 * 1024;
 
 /** inline で送る上限（これを超える or 動画は File API 経由）。Gemini inline 総量 約20MB に余裕を見て 15MB。 */

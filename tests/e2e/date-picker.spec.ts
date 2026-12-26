@@ -1,59 +1,14 @@
-// DatePicker コンポーネントの E2E テスト（TDD — RED から始める）
-// テスト対象: src/ui/ItemFormModal.tsx の納付期限・支払日 DatePicker
+// 納付期限のカレンダーの E2E。キーボード入力は crud.spec.ts が見ている。
 
 import { expect, test } from '@playwright/test';
 
-import { E2E_PASSPHRASE } from './fixtures';
+import { login } from './fixtures';
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
-  await page.getByTestId('recovery-input').fill(E2E_PASSPHRASE);
-  await page.getByTestId('recovery-submit').click();
-  await expect(page.getByTestId('topbar')).toBeVisible();
+  await login(page);
 });
 
-// ── 1. DateField がセグメント表示される ─────────────────────────────────────
-
-test('1. 追加モーダルの納付期限にスピンボタンが表示される', async ({ page }) => {
-  await page.getByTestId('add-btn').click();
-  const dialog = page.getByRole('dialog', { name: '予定を追加' });
-  await expect(dialog).toBeVisible();
-
-  // DateField のセグメント（role=spinbutton）が最低1つ存在する
-  const spinners = dialog.getByRole('spinbutton');
-  await expect(spinners.first()).toBeVisible();
-});
-
-// ── 2. キーボードで日付を入力できる ─────────────────────────────────────────
-
-test('2. キーボード入力で日付をセットして追加できる', async ({ page }) => {
-  await page.getByTestId('add-btn').click();
-  const dialog = page.getByRole('dialog', { name: '予定を追加' });
-  await expect(dialog).toBeVisible();
-
-  // 表示名
-  const label = `E2E-DatePicker-KB-${Date.now()}`;
-  await dialog.locator('input[name="label"]').fill(label);
-
-  // 年セグメントをクリックしてキーボード入力
-  await dialog.getByRole('spinbutton').first().click();
-
-  // React Aria DateSegment: セグメントが埋まると次のセグメントへ自動で送られる。
-  // Tab を挟むと送り先を1つ飛ばして月が未入力のままになるため、続けて打つ。
-  // playwright.config.ts で locale='ja-JP' を設定済み → YYYY/MM/DD 順
-  await page.keyboard.type('20270310');
-
-  // 追加
-  await dialog.getByRole('button', { name: '追加' }).click();
-
-  // 一覧にラベルが表れ、打鍵した日付がそのまま入っている
-  const row = page.getByTestId('schedule-row').filter({ hasText: label });
-  await expect(row).toContainText('2027/3/10');
-});
-
-// ── 3. カレンダーポップアップが正しく開く ────────────────────────────────────
-
-test('3. カレンダーアイコンをクリックするとカレンダーが dialog 付近に表示される', async ({
+test('カレンダーアイコンをクリックするとカレンダーが dialog 付近に表示される', async ({
   page,
 }) => {
   await page.getByTestId('add-btn').click();
@@ -84,29 +39,7 @@ test('3. カレンダーアイコンをクリックするとカレンダーが d
   }
 });
 
-// ── 4. カレンダーの日付セルに数字が表示される ────────────────────────────────
-
-test('4. カレンダーの日付セルに日付番号が表示される', async ({ page }) => {
-  await page.getByTestId('add-btn').click();
-  const dialog = page.getByRole('dialog', { name: '予定を追加' });
-  await expect(dialog).toBeVisible();
-
-  const trigger = dialog.locator('[data-slot="date-picker-trigger"]').first();
-  await trigger.click();
-
-  const calendar = page.locator('[role="application"]');
-  await expect(calendar).toBeVisible({ timeout: 5_000 });
-
-  // セルが空描画でなく日付番号を出していること。
-  // getByRole の name は部分一致かつアクセシブル名が日付全文のため、'1' では前月末セルに当たる。
-  // 表示テキストが当月内で一意になる 15 で確かめる（'1' は当月と翌月頭の2セルに当たる）。
-  const cell = calendar.getByRole('gridcell').filter({ hasText: /^15$/ });
-  await expect(cell).toHaveText('15', { timeout: 5_000 });
-});
-
-// ── 5. カレンダーから日付を選択して閉じる ────────────────────────────────────
-
-test('5. カレンダーで日付をクリックするとポップアップが閉じて日付が入る', async ({ page }) => {
+test('カレンダーで日付をクリックするとポップアップが閉じて日付が入る', async ({ page }) => {
   await page.getByTestId('add-btn').click();
   const dialog = page.getByRole('dialog', { name: '予定を追加' });
   await expect(dialog).toBeVisible();

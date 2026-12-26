@@ -1,6 +1,4 @@
 // 右上の「⋯」メニュー（HeroUI Dropdown）。
-// React Aria の Dropdown.Menu onAction で各アクションへ振り分ける。
-// （旧実装の手書き hidden 制御＝常時表示バグは Dropdown 化で消滅。）
 
 import { Button, Dropdown, Label } from '@heroui/react';
 import { type Key, type ReactNode } from 'react';

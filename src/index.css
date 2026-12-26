@@ -7,9 +7,7 @@
 @layer base {
   :root {
     /* semantic（税目以外の意味色） */
-    --confirmed: oklch(48% 0.13 265);
     --estimated: oklch(62% 0.13 70);
-    --chip-est-fg: oklch(45% 0.12 60);
     --paid: oklch(58% 0.13 155);
     --overdue: oklch(55% 0.2 25);
 
@@ -37,9 +35,7 @@
 
   .dark,
   [data-theme="dark"] {
-    --confirmed: oklch(80% 0.1 265);
     --estimated: oklch(74% 0.13 75);
-    --chip-est-fg: oklch(86% 0.11 78);
     --paid: oklch(72% 0.13 155);
     --overdue: oklch(70% 0.18 25);
 

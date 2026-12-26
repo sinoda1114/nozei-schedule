@@ -22,13 +22,12 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text-summary'],
-      // ラチェット方式: 実測値（Stmts 77.5 / Branch 79.5 / Funcs 85 / Lines 81.5）の
-      // 少し下に設定し、カバレッジの退行だけを CI で止める。向上したら随時引き上げる
+      // 実測値の少し下に置き、カバレッジの退行だけを CI で止める。向上したら引き上げる
       thresholds: {
-        statements: 72,
+        statements: 80,
         branches: 75,
-        functions: 80,
-        lines: 76,
+        functions: 85,
+        lines: 84,
       },
     },
   },
