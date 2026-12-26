@@ -21,20 +21,11 @@ const PREFIX = 'cred:';
 
 export async function listCredentials(env: AuthEnv): Promise<StoredCredential[]> {
   const list = await env.SCHEDULE_KV.list({ prefix: PREFIX });
-  const out: StoredCredential[] = [];
-  for (const key of list.keys) {
-    const raw = await env.SCHEDULE_KV.get(key.name);
-    if (raw) {
-      try {
-        out.push(JSON.parse(raw) as StoredCredential);
-      } catch {
-        // 壊れたエントリは無視
-      }
-    }
-  }
-  return out;
+  const creds = await Promise.all(list.keys.map((key) => getCredential(env, key.name.slice(PREFIX.length))));
+  return creds.filter((c) => c !== null);
 }
 
+/** 未登録・壊れたエントリは null。 */
 export async function getCredential(env: AuthEnv, id: string): Promise<StoredCredential | null> {
   const raw = await env.SCHEDULE_KV.get(PREFIX + id);
   if (!raw) return null;
@@ -47,13 +38,4 @@ export async function getCredential(env: AuthEnv, id: string): Promise<StoredCre
 
 export async function putCredential(env: AuthEnv, cred: StoredCredential): Promise<void> {
   await env.SCHEDULE_KV.put(PREFIX + cred.id, JSON.stringify(cred));
-}
-
-export async function deleteCredential(env: AuthEnv, id: string): Promise<void> {
-  await env.SCHEDULE_KV.delete(PREFIX + id);
-}
-
-export async function countCredentials(env: AuthEnv): Promise<number> {
-  const list = await env.SCHEDULE_KV.list({ prefix: PREFIX });
-  return list.keys.length;
 }

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { TAX_CATEGORIES } from '../types';
 import {
   MAX_MEDIA_BYTES,
   MAX_PROPOSED_ITEMS,
@@ -78,6 +79,12 @@ describe('sanitizeProposed', () => {
     expect(p.amount).toBeNull();
     expect(p.status).toBe('estimated');
     expect(p.confidence).toBe(1); // 0..1 にクランプ
+  });
+
+  test('アプリが持つ税目はすべて受け付ける', () => {
+    for (const category of TAX_CATEGORIES) {
+      expect(sanitizeProposed({ category, label: 'X' }).category).toBe(category);
+    }
   });
 
   test('正常値はそのまま（amountは整数化）', () => {

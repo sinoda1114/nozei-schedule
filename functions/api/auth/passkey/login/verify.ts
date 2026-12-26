@@ -8,6 +8,7 @@ import {
   b64urlDecode,
   issueSession,
   json,
+  readJsonObject,
   rpConfig,
   unauthorized,
   verifyChallengeToken,
@@ -22,12 +23,8 @@ interface Ctx {
 export const onRequestPost = async ({ request, env }: Ctx): Promise<Response> => {
   if (!env.SESSION_SECRET) return json({ error: 'server misconfigured' }, 500);
 
-  let body: { response?: AuthenticationResponseJSON; challengeToken?: string };
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    return json({ error: 'invalid json' }, 400);
-  }
+  const body = await readJsonObject<{ response: AuthenticationResponseJSON; challengeToken: string }>(request);
+  if (!body) return json({ error: 'invalid json' }, 400);
   if (!body.response || !body.challengeToken) return json({ error: 'bad request' }, 400);
 
   const challenge = await verifyChallengeToken(body.challengeToken, env, 'auth');

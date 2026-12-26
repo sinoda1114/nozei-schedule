@@ -3,8 +3,7 @@
 //   -> 媒体を解析し、納付予定の候補(ProposedItem[])を返す。
 //
 // 認証: _lib/auth の authenticate（検証済み Access JWT、無ければセッショントークン）。
-// 解析: いまは StubAnalyzer（モック）。キー秘匿のためサーバ側で実行する設計。
-//       APIキー(ANALYZER_API_KEY)は後で Pages secret として設定し createAnalyzer で分岐する。
+// 解析: ANALYZER_API_KEY があれば Gemini、無ければ StubAnalyzer（_lib/analyzer の createAnalyzer）。
 
 import { createAnalyzer } from '../_lib/analyzer';
 import { type AuthEnv, authenticate, json } from '../_lib/auth';
@@ -53,12 +52,12 @@ export const onRequestPost = async ({ request, env }: PagesContext): Promise<Res
     return json({ error: 'media content does not match its type' }, 415);
   }
 
-  const analyzer = createAnalyzer(env);
-  const result = await analyzer.analyze({
-    bytes,
-    contentType: file.type,
-    fileName: file.name,
-  });
-
-  return json(result, 200);
+  try {
+    return json(
+      await createAnalyzer(env).analyze({ bytes, contentType: file.type, fileName: file.name }),
+    );
+  } catch (err) {
+    console.error('media analysis failed', err);
+    return json({ error: 'analysis failed' }, 502);
+  }
 };

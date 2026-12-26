@@ -210,10 +210,25 @@ export function rpConfig(request: Request): { rpID: string; origin: string; rpNa
 }
 
 // ---- 共通レスポンス ----
-const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
+// public/_headers は Functions の応答に付かないため、API の応答はここで付ける。
+export const JSON_HEADERS = {
+  'content-type': 'application/json; charset=utf-8',
+  'cache-control': 'no-store',
+  'x-content-type-options': 'nosniff',
+};
 
 export function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
+}
+
+/** 本文を JSON オブジェクトとして読む。JSON でない・オブジェクトでないときは null。 */
+export async function readJsonObject<T extends object>(request: Request): Promise<Partial<T> | null> {
+  try {
+    const body: unknown = await request.json();
+    return typeof body === 'object' && body !== null ? (body as Partial<T>) : null;
+  } catch {
+    return null;
+  }
 }
 
 export function unauthorized(): Response {

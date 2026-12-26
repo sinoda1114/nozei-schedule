@@ -20,7 +20,8 @@ import {
   evaluatePrecondition,
   readStoredUpdatedAt,
 } from '../../src/lib/concurrency';
-import { type AuthEnv, authenticate, json } from '../_lib/auth';
+import { isTaxCategory } from '../../src/types';
+import { type AuthEnv, JSON_HEADERS, authenticate, json } from '../_lib/auth';
 
 interface PagesContext {
   request: Request;
@@ -37,8 +38,6 @@ const MIGRATION_OWNER_EMAIL = 'sinoda1114@gmail.com';
 
 const MAX_BODY_BYTES = 256 * 1024;
 
-const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
-
 function emptyDoc(): string {
   return JSON.stringify({ version: 1, updatedAt: new Date(0).toISOString(), items: [] });
 }
@@ -46,9 +45,6 @@ function emptyDoc(): string {
 const MAX_ITEMS = 500;
 const MAX_STR = 200;
 const MAX_NOTE = 1000;
-const VALID_CATEGORIES = new Set([
-  'residence', 'income', 'business', 'property', 'vehicle', 'consumption', 'withholding', 'other',
-]);
 
 /**
  * リクエストを認証して KV キーを解決する。拒否はエラーの Response で返す。
@@ -75,7 +71,6 @@ function clampStr(value: unknown, max: number): string {
 /** 各 item をサーバー側でも安全な形に正規化する（壊れた/巨大なデータを KV に入れない）。 */
 function sanitizeItem(input: unknown): Record<string, unknown> {
   const o = (input ?? {}) as Record<string, unknown>;
-  const category = typeof o.category === 'string' && VALID_CATEGORIES.has(o.category) ? o.category : 'other';
   const dueDate = typeof o.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.dueDate) ? o.dueDate : '';
   const paidDate =
     typeof o.paidDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.paidDate) ? o.paidDate : null;
@@ -87,7 +82,7 @@ function sanitizeItem(input: unknown): Record<string, unknown> {
     id: clampStr(o.id, 64) || crypto.randomUUID(),
     dueDate,
     dueApprox: o.dueApprox === true,
-    category,
+    category: isTaxCategory(o.category) ? o.category : 'other',
     label: clampStr(o.label, MAX_STR),
     amount,
     amountApprox: o.amountApprox === true,

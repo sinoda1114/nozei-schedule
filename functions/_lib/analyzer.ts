@@ -4,6 +4,7 @@
 // - GeminiAnalyzer: Gemini で画像/動画を解析して候補を抽出（キーは env から、コードに埋めない）。
 // createAnalyzer(env) が ANALYZER_API_KEY の有無で両者を切り替える。差し替え点はこのファイルに閉じる。
 
+import { CATEGORY_LABELS, TAX_CATEGORIES } from '../../src/types';
 import {
   INLINE_MAX_BYTES,
   MAX_PROPOSED_ITEMS,
@@ -63,7 +64,7 @@ const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite';
 
 const EXTRACTION_PROMPT = `あなたは日本の税務書類(納付書・通知書・予定納税のお知らせ等)を読み取るアシスタントです。
 渡された画像または動画から「納付予定」を抽出し、JSON配列で返してください。各要素は:
-- category: "residence"(市県民税) / "income"(所得税・予定納税) / "business"(個人事業税) / "other" のいずれか
+- category: ${TAX_CATEGORIES.map((c) => `"${c}"(${CATEGORY_LABELS[c]})`).join(' / ')} のいずれか
 - label: 人が読む名称（例「市民税・県民税 第1期」）
 - dueDate: 納付期限 "YYYY-MM-DD"。読み取れない場合は空文字 ""
 - dueApprox: 期限が「〜月ごろ」等の概算なら true
@@ -90,7 +91,7 @@ const RESPONSE_SCHEMA = {
   items: {
     type: 'OBJECT',
     properties: {
-      category: { type: 'STRING', enum: ['residence', 'income', 'business', 'other'] },
+      category: { type: 'STRING', enum: TAX_CATEGORIES },
       label: { type: 'STRING' },
       dueDate: { type: 'STRING' },
       dueApprox: { type: 'BOOLEAN' },
@@ -102,11 +103,11 @@ const RESPONSE_SCHEMA = {
     },
     required: ['category', 'label', 'dueDate', 'status', 'confidence'],
   },
-} as const;
+};
 
 // 1候補の JSON はキーと記号で約 60 トークン、label と note を日本語で 300 字ほど書いても 400 に収まる。
 // 上限件数ぶんを超えた出力は sanitizeProposedList が捨てるので、それ以上は生成させない（課金の上限）。
-// 打ち切られた JSON はパースに失敗し、空の候補になる。
+// 打ち切られた JSON はパースに失敗し、解析の失敗として扱う（「候補なし」と区別するため）。
 const TOKENS_PER_PROPOSED_ITEM = 400;
 const MAX_OUTPUT_TOKENS = MAX_PROPOSED_ITEMS * TOKENS_PER_PROPOSED_ITEM;
 
@@ -122,6 +123,12 @@ export function extractGeminiText(response: unknown): string {
     .trim();
 }
 
+function finishReason(response: unknown): string {
+  const r = (response ?? {}) as { candidates?: { finishReason?: string }[] };
+  return r.candidates?.[0]?.finishReason ?? 'unknown';
+}
+
+const GENERATE_TIMEOUT_MS = 60_000;
 const GENAI_BASE = 'https://generativelanguage.googleapis.com';
 
 type MediaPart =
@@ -151,16 +158,15 @@ export class GeminiAnalyzer implements Analyzer {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': this.apiKey },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(GENERATE_TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`gemini error ${res.status}`);
-    const text = extractGeminiText(await res.json());
-    let parsed: unknown;
+    const response: unknown = await res.json();
     try {
-      parsed = JSON.parse(text);
+      return { items: sanitizeProposedList(JSON.parse(extractGeminiText(response))) };
     } catch {
-      return { items: [] };
+      throw new Error(`gemini returned invalid json (finishReason: ${finishReason(response)})`);
     }
-    return { items: sanitizeProposedList(parsed) };
   }
 
   /** inline か File API かを選んで media part を作る。 */

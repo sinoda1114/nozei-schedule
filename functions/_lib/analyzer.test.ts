@@ -63,4 +63,16 @@ describe('GeminiAnalyzer', () => {
     expect(body.generationConfig.maxOutputTokens).toBeGreaterThan(0);
     expect(body.generationConfig.maxOutputTokens).toBeLessThanOrEqual(8192);
   });
+
+  test('途中で切れた応答は、候補なしではなく失敗にする', async () => {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({
+        candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '[{"label":"a' }] } }],
+      }),
+    );
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer;
+    await expect(
+      new GeminiAnalyzer('k').analyze({ bytes: png, contentType: 'image/png', fileName: 'a.png' }),
+    ).rejects.toThrow('MAX_TOKENS');
+  });
 });

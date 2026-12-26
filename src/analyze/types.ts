@@ -1,7 +1,7 @@
 // 媒体(画像/動画)解析の共有型と純粋ヘルパ。
 // フロント(src)とサーバ(functions)の両方から import される（functions → ../../src/analyze/types）。
 
-import { type ScheduleItem, type TaxCategory } from '../types';
+import { isTaxCategory, type ScheduleItem, type TaxCategory } from '../types';
 
 /** 受け付ける媒体の MIME 種別。 */
 export const SUPPORTED_MEDIA_TYPES = ['image/jpeg', 'image/png', 'video/mp4'] as const;
@@ -92,19 +92,10 @@ export function validateMedia(contentType: string, size: number): MediaValidatio
   return { ok: true };
 }
 
-const VALID_CATEGORIES: ReadonlySet<string> = new Set([
-  'residence',
-  'income',
-  'business',
-  'other',
-]);
 /** 解析プロバイダの生出力(1件)を安全な ProposedItem に正規化する（外部出力は信用しない）。 */
 export function sanitizeProposed(raw: unknown): ProposedItem {
   const o = (raw ?? {}) as Record<string, unknown>;
-  const category =
-    typeof o.category === 'string' && VALID_CATEGORIES.has(o.category)
-      ? (o.category as TaxCategory)
-      : 'other';
+  const category = isTaxCategory(o.category) ? o.category : 'other';
   const dueDate = typeof o.dueDate === 'string' && isRealYmd(o.dueDate) ? o.dueDate : '';
   const amount =
     typeof o.amount === 'number' && Number.isFinite(o.amount) && o.amount >= 0
