@@ -29,6 +29,11 @@ describe('sortByDue', () => {
     expect(sorted.map((i) => i.label)).toEqual(['A', 'B', 'C']);
     expect(input.map((i) => i.label)).toEqual(['C', 'A', 'B']); // 非破壊
   });
+
+  test('期限なしが混ざっても残りの順序は崩れず、期限なしは末尾', () => {
+    const input = ['2026-12-31', '', '2026-01-31', ''].map((dueDate) => item({ dueDate }));
+    expect(sortByDue(input).map((i) => i.dueDate)).toEqual(['2026-01-31', '2026-12-31', '', '']);
+  });
 });
 
 describe('computeTotals', () => {
@@ -95,6 +100,11 @@ describe('nextUnpaid', () => {
   test('未来が無ければ最も古い未払い（超過分）を返す', () => {
     const items = [item({ dueDate: '2026-06-10', label: '超過', paid: false })];
     expect(nextUnpaid(items, '2026-06-19')?.label).toBe('超過');
+  });
+
+  test('期限なしの未払いが混ざっても、最も早い期限を返す', () => {
+    const items = ['2026-12-31', '', '2026-07-31'].map((dueDate) => item({ dueDate }));
+    expect(nextUnpaid(items, '2026-06-19')?.dueDate).toBe('2026-07-31');
   });
 
   test('全て支払済みなら null', () => {

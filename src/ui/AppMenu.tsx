@@ -9,15 +9,14 @@ export interface AppMenuActions {
   onExport: () => void;
   onImport: () => void;
   onReload: () => void;
+  /** 登録できない（非対応ブラウザ・アプリのセッションが無い）ときは渡さない。項目ごと出さない。 */
   onRegisterPasskey?: () => void;
   onLogout: () => void;
 }
 
 export function AppMenu({
-  passkeySupported,
   actions,
 }: {
-  passkeySupported: boolean;
   actions: AppMenuActions;
 }): ReactNode {
   const handleAction = (key: Key): void => {
@@ -53,7 +52,7 @@ export function AppMenu({
               <Label>サーバーから再読込</Label>
             </Dropdown.Item>
           </Dropdown.Section>
-          {passkeySupported ? (
+          {actions.onRegisterPasskey ? (
             <Dropdown.Section>
               <Dropdown.Item id="register" textValue="この端末をパスキー登録">
                 <Label>この端末をパスキー登録</Label>

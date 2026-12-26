@@ -99,10 +99,9 @@ function Bar({
 
 /** 期間ラベル「YYYY年M月〜(YYYY年)M月」。年は跨ぐ時だけ末尾に出す。 */
 export function timelineRangeLabel(items: readonly ScheduleItem[]): string {
-  const sorted = sortByDue(items);
-  if (sorted.length === 0) return '';
-  const first = parseYmd(sorted[0].dueDate);
-  const last = parseYmd(sorted[sorted.length - 1].dueDate);
+  const dates = sortByDue(items).flatMap((i) => parseYmd(i.dueDate) ?? []);
+  const first = dates.at(0);
+  const last = dates.at(-1);
   if (!first || !last) return '';
   const start = `${first.y}年${first.m}月`;
   const end = first.y === last.y ? `${last.m}月` : `${last.y}年${last.m}月`;

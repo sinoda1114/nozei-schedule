@@ -11,12 +11,18 @@ function toEpoch(iso: string): number {
   return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 }
 
-/** 納付期限の昇順でソートした新しい配列を返す（元配列は変更しない） */
+/** NaN のまま比較すると並べ替え全体が崩れるため、期限なしは最大値として扱う。 */
+function sortKey(iso: string): number {
+  const t = toEpoch(iso);
+  return Number.isNaN(t) ? Infinity : t;
+}
+
+/** 納付期限の昇順でソートした新しい配列を返す（元配列は変更しない）。期限が無い・不正なものは末尾。 */
 export function sortByDue(items: readonly ScheduleItem[]): ScheduleItem[] {
   return [...items].sort((a, b) => {
-    const ea = toEpoch(a.dueDate);
-    const eb = toEpoch(b.dueDate);
-    if (ea !== eb) return ea - eb;
+    const ea = sortKey(a.dueDate);
+    const eb = sortKey(b.dueDate);
+    if (ea !== eb) return ea < eb ? -1 : 1;
     return a.label.localeCompare(b.label, 'ja');
   });
 }
@@ -76,13 +82,12 @@ export function isOverdue(item: ScheduleItem, today: string): boolean {
 }
 
 /**
- * 次に納付すべき項目（未払いのうち期限が最も早いもの）。
- * 期限超過のものも含めて最も早い未払いを返す。無ければ null。
+ * 次に納付すべき項目。今日以降で期限が最も早い未払いを優先し、
+ * 無ければ最も古い期限超過の未払い、それも無ければ期限なしの未払いを返す。未払いが無ければ null。
  */
 export function nextUnpaid(items: readonly ScheduleItem[], today: string): ScheduleItem | null {
   const unpaid = sortByDue(items).filter((i) => !i.paid);
   if (unpaid.length === 0) return null;
-  // 期限が未来のものを優先し、無ければ最も古い未払い（超過分）を返す。
   const upcoming = unpaid.find((i) => {
     const d = daysUntil(i.dueDate, today);
     return !Number.isNaN(d) && d >= 0;

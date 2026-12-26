@@ -1,11 +1,12 @@
 // 解析候補の確認モーダル。チェックした候補だけを取り込む（誤抽出を弾く）。
 // 個別の細かな編集は取り込み後に既存の「編集」モーダルで行う想定（側ではチェック取捨のみ）。
 
-import { Button, Checkbox, Chip, Modal } from '@heroui/react';
+import { Button, Chip, Modal } from '@heroui/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { type ProposedItem } from '../analyze/types';
 import { formatDate, formatYen } from '../lib/format';
 import { CATEGORY_LABELS } from '../types';
+import { CheckBox } from './CheckBox';
 
 export function AnalyzeReviewModal({
   isOpen,
@@ -52,7 +53,7 @@ export function AnalyzeReviewModal({
                     className="flex items-start gap-3 rounded-xl border border-border p-3"
                     data-testid="analyze-candidate"
                   >
-                    <Checkbox
+                    <CheckBox
                       isSelected={selected[i] ?? false}
                       onChange={() => toggle(i)}
                       aria-label={`「${p.label}」を取り込む`}

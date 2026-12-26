@@ -12,8 +12,8 @@ import {
   registerThisDevice,
 } from './auth/passkeyClient';
 import { useSchedule } from './hooks/useSchedule';
+import { useToday } from './hooks/useToday';
 import { createSeedDoc } from './lib/seed';
-import { today } from './lib/today';
 import { getToken } from './lib/token';
 import { type ScheduleItem } from './types';
 import { AnalyzeReviewModal } from './ui/AnalyzeReviewModal';
@@ -57,7 +57,7 @@ export function App(): ReactNode {
   const passkeyBusy = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const t = today();
+  const t = useToday();
 
   // ---- ミューテーション ----
   const onTogglePaid = (id: string, paid: boolean): void => {
@@ -117,6 +117,7 @@ export function App(): ReactNode {
       await sched.importDoc(parsed);
     } catch (err) {
       setNotice(`⚠ 読み込み失敗: ${err instanceof Error ? err.message : ''}`);
+      window.setTimeout(() => setNotice(''), 6000);
     }
   };
 
@@ -199,7 +200,7 @@ export function App(): ReactNode {
         <div className="w-[min(380px,90vw)] rounded-2xl border border-border bg-surface p-8 text-center shadow-md">
           <h1 className="m-0 mb-2 text-2xl font-extrabold">接続エラー</h1>
           <p className="mb-4 text-sm text-[var(--overdue)]">{sched.fatalMessage}</p>
-          <Button variant="primary" onPress={() => void sched.reload()}>
+          <Button variant="primary" onPress={() => window.location.reload()}>
             再試行
           </Button>
         </div>
@@ -232,12 +233,11 @@ export function App(): ReactNode {
             ＋ 追加
           </Button>
           <AppMenu
-            passkeySupported={passkeySupported()}
             actions={{
               onExport,
               onImport: () => fileInput.current?.click(),
               onReload: () => void sched.reload(),
-              onRegisterPasskey: passkeySupported() ? () => void onRegisterPasskey() : undefined,
+              onRegisterPasskey: passkeySupported() && getToken() ? () => void onRegisterPasskey() : undefined,
               onLogout: sched.logout,
             }}
           />

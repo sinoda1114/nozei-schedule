@@ -26,8 +26,10 @@ export function parseYmd(iso: string): { y: number; m: number; d: number } | nul
  * 納付期限を表示する。
  * - approx=true は「YYYY/M月ごろ」
  * - それ以外は「YYYY/M/D」
+ * - 空文字は「期限未設定」
  */
 export function formatDate(iso: string, approx = false): string {
+  if (!iso) return '期限未設定';
   const parts = parseYmd(iso);
   if (!parts) return iso;
   const { y, m, d } = parts;
@@ -40,6 +42,7 @@ export function formatDate(iso: string, approx = false): string {
  * - それ以外は「M/D」
  */
 export function formatMonthDay(iso: string, approx = false): string {
+  if (!iso) return '未設定';
   const parts = parseYmd(iso);
   if (!parts) return iso;
   const { m, d } = parts;

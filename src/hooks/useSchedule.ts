@@ -1,5 +1,4 @@
 // アプリの単一状態とサーバー同期を集約するフック。
-// 旧 main.ts の boot / commit / persist / 楽観ロック・認証切れ・競合処理を React 化したもの。
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -38,6 +37,12 @@ export interface ScheduleApi {
   logout: () => void;
 }
 
+interface QueuedSave {
+  doc: ScheduleDoc;
+  /** 保存に失敗したとき画面をこの内容へ戻す（取り込み用。通常の編集は画面に残す）。 */
+  revertTo?: ScheduleDoc;
+}
+
 export function useSchedule(): ScheduleApi {
   const [phase, setPhase] = useState<Phase>('loading');
   const [doc, setDoc] = useState<ScheduleDoc>(EMPTY_DOC);
@@ -48,6 +53,8 @@ export function useSchedule(): ScheduleApi {
   // 最後にサーバーが確定した updatedAt（楽観ロックの期待値）。ローカル編集で doc.updatedAt は先走るため別管理。
   const baseUpdatedAt = useRef(EMPTY_DOC.updatedAt);
   const repo = useRef(new RemoteRepository(getToken));
+  const queued = useRef<QueuedSave | null>(null);
+  const saving = useRef<Promise<void> | null>(null);
   const statusTimer = useRef<number | undefined>(undefined);
 
   const flashStatus = useCallback((text: string, clearAfterMs?: number) => {
@@ -58,7 +65,7 @@ export function useSchedule(): ScheduleApi {
     }
   }, []);
 
-  const reload = useCallback(async () => {
+  const load = useCallback(async () => {
     setPhase('loading');
     try {
       const loaded = await repo.current.load();
@@ -76,8 +83,10 @@ export function useSchedule(): ScheduleApi {
     }
   }, []);
 
-  const persist = useCallback(
-    async (current: ScheduleDoc) => {
+  const drainQueue = useCallback(async () => {
+    while (queued.current) {
+      const { doc: current, revertTo } = queued.current;
+      queued.current = null;
       flashStatus('保存中…');
       try {
         const confirmed = await repo.current.save(current, baseUpdatedAt.current);
@@ -86,46 +95,59 @@ export function useSchedule(): ScheduleApi {
         flashStatus('保存しました', 1800);
       } catch (err) {
         if (err instanceof AuthError) {
-          setGateMessage('認証の有効期限が切れました。再度ログインしてください。');
+          queued.current = null;
+          setGateMessage(
+            '認証の有効期限が切れたため、直前の変更は保存されていません。再度ログインしてください。',
+          );
           setPhase('gate');
           return;
         }
         if (err instanceof ConflictError) {
+          queued.current = null;
           flashStatus('⚠ 他の端末で更新されました');
           window.alert(
             '他の端末でデータが更新されていたため、この変更は保存できませんでした。\n' +
               '最新の状態を読み込み直します。お手数ですが、もう一度編集してください。',
           );
-          await reload();
+          await load();
           return;
         }
+        if (revertTo && !queued.current) setDoc(revertTo);
         const msg = err instanceof ApiError ? err.message : '保存に失敗しました';
         flashStatus(`⚠ ${msg}`);
       }
+    }
+  }, [flashStatus, load]);
+
+  // 保存は 1 本ずつ行う。並行に送ると 2 本目が古い updatedAt を持ち、自分自身と競合して変更を失う。
+  // 保存中に届いた変更は最新の 1 件だけ残せばよい（毎回ドキュメント全体を送るため）。
+  const save = useCallback(
+    async (entry: QueuedSave) => {
+      setDoc(entry.doc);
+      queued.current = entry;
+      saving.current ??= drainQueue().finally(() => {
+        saving.current = null;
+      });
+      await saving.current;
     },
-    [flashStatus, reload],
+    [drainQueue],
   );
 
+  // 保存の途中で読み込むと、古い内容に新しい updatedAt が組み合わさり、次の保存で巻き戻る。
+  const reload = useCallback(async () => {
+    await saving.current;
+    await load();
+  }, [load]);
+
   const commit = useCallback(
-    async (items: ScheduleItem[]) => {
-      const next: ScheduleDoc = {
-        version: DOC_VERSION,
-        updatedAt: new Date().toISOString(),
-        items,
-      };
-      setDoc(next);
-      await persist(next);
-    },
-    [persist],
+    (items: ScheduleItem[]) =>
+      save({ doc: { version: DOC_VERSION, updatedAt: new Date().toISOString(), items } }),
+    [save],
   );
 
   const importDoc = useCallback(
-    async (incoming: unknown) => {
-      const normalized = normalizeDoc(incoming);
-      setDoc(normalized);
-      await persist(normalized);
-    },
-    [persist],
+    (incoming: unknown) => save({ doc: normalizeDoc(incoming), revertTo: doc }),
+    [save, doc],
   );
 
   const loginSuccess = useCallback(
