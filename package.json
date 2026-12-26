@@ -19,7 +19,7 @@
     "@heroui/react": "3.2.9",
     "@internationalized/date": "3.12.4",
     "@simplewebauthn/browser": "14.2.0",
-    "@simplewebauthn/server": "14.2.0",
+    "@simplewebauthn/server": "14.2.1",
     "react": "19.3.1",
     "react-aria-components": "1.23.0",
     "react-dom": "19.3.1"
