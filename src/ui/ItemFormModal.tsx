@@ -17,12 +17,8 @@ import { parseDate } from '@internationalized/date';
 import { DateInput, DateSegment, Group } from 'react-aria-components';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { today as todayStr } from '../lib/today';
-import { CATEGORY_LABELS, type ScheduleItem, type TaxCategory } from '../types';
+import { CATEGORY_LABELS, TAX_CATEGORIES, type ScheduleItem, type TaxCategory } from '../types';
 import { CheckBox } from './CheckBox';
-
-const CATEGORY_OPTIONS: TaxCategory[] = [
-  'residence', 'income', 'business', 'property', 'vehicle', 'consumption', 'withholding', 'other',
-];
 
 interface FormState {
   category: TaxCategory;
@@ -186,7 +182,7 @@ export function ItemFormModal({
                 </Select.Trigger>
                 <Select.Popover>
                   <ListBox>
-                    {CATEGORY_OPTIONS.map((c) => (
+                    {TAX_CATEGORIES.map((c) => (
                       <ListBox.Item key={c} id={c} textValue={CATEGORY_LABELS[c]}>
                         {CATEGORY_LABELS[c]}
                         <ListBox.ItemIndicator />

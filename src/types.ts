@@ -57,4 +57,10 @@ export const CATEGORY_LABELS: Record<TaxCategory, string> = {
   other:       'その他',
 };
 
+export const TAX_CATEGORIES = Object.keys(CATEGORY_LABELS) as TaxCategory[];
+
+export function isTaxCategory(value: unknown): value is TaxCategory {
+  return typeof value === 'string' && Object.hasOwn(CATEGORY_LABELS, value);
+}
+
 export const DOC_VERSION = 1;

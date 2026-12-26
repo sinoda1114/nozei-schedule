@@ -1,9 +1,7 @@
 // 保存層の抽象。UI はこのインターフェースにのみ依存するので、
 // 将来 KV から別バックエンド(Turso 等)へ差し替えても UI は無変更で済む。
 
-import { CATEGORY_LABELS, DOC_VERSION, type ScheduleDoc, type TaxCategory } from '../types';
-
-const VALID_CATEGORIES = new Set<string>(Object.keys(CATEGORY_LABELS));
+import { DOC_VERSION, isTaxCategory, type ScheduleDoc } from '../types';
 import { EXPECTED_UPDATED_AT_HEADER } from './concurrency';
 
 export interface ScheduleRepository {
@@ -138,14 +136,11 @@ export function normalizeDoc(input: unknown): ScheduleDoc {
 
 function normalizeItem(input: unknown): ScheduleDoc['items'][number] {
   const o = (input ?? {}) as Record<string, unknown>;
-  const category = o.category;
   return {
     id: typeof o.id === 'string' && o.id ? o.id : crypto.randomUUID(),
     dueDate: typeof o.dueDate === 'string' ? o.dueDate : '',
     dueApprox: o.dueApprox === true,
-    category: (typeof category === 'string' && VALID_CATEGORIES.has(category)
-      ? category
-      : 'other') as TaxCategory,
+    category: isTaxCategory(o.category) ? o.category : 'other',
     label: typeof o.label === 'string' ? o.label : '',
     amount: typeof o.amount === 'number' && Number.isFinite(o.amount) ? o.amount : null,
     amountApprox: o.amountApprox === true,
