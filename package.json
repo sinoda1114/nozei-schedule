@@ -35,12 +35,12 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
-    "@vitest/coverage-v8": "4.1.12",
+    "@vitest/coverage-v8": "5.1.2",
     "happy-dom": "21.0.4",
     "tailwindcss": "4.3.5",
     "typescript": "^5.7.2",
     "vite": "8.4.3",
-    "vitest": "4.1.12",
+    "vitest": "5.1.2",
     "wrangler": "4.170.0"
   },
   "overrides": {
