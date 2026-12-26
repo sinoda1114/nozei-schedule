@@ -32,6 +32,8 @@
 
 ## ローカル開発
 
+Node.js 22.19.0 以上が必要（これより古いと wrangler が起動しない）。
+
 ```bash
 npm install
 

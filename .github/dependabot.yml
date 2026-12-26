@@ -24,6 +24,10 @@ updates:
         patterns: ["vite", "@vitejs/*"]
       vitest:
         patterns: ["vitest", "@vitest/*"]
+    # 型は実行環境の Node 22 に合わせる。Node を上げるときに一緒に上げる。
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     # PR タイトルに付与する接頭辞（コミット履歴の見通し向上）。
     commit-message:
       prefix: "deps"
