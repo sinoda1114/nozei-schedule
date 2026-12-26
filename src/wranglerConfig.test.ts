@@ -9,7 +9,8 @@ const kvIds = (env: 'production' | 'preview') =>
 describe('wrangler.toml の保存先', () => {
   it('プレビューは本番の KV につながらない', () => {
     const production = kvIds('production');
-    expect(production).toHaveLength(1);
-    expect(kvIds('preview')).not.toContain(production[0]);
+    expect(production.length).toBe(1);
+    // 真偽値で比べる。id のまま比べると、失敗したときに本番の id がログに出る
+    expect(kvIds('preview').some((id) => id === production[0])).toBe(false);
   });
 });
