@@ -19,3 +19,15 @@ id = "9cac4dc3a8f14cb3b65b7079e3c640c8"
 [vars]
 CF_ACCESS_TEAM_DOMAIN = "sinoda1114.cloudflareaccess.com"
 CF_ACCESS_AUD = "b544090bafed742504e1072177701fcc7c80d51d3b6c0c092f36e43a2e0b5e3f"
+
+# プレビュー（`wrangler pages deploy --branch <main 以外>`）用。ここに無いものは上の本番用の値が使われる。
+# 本番の納付データをプレビューから変えないよう、本番の KV は絶対につながない。
+# プレビュー専用の KV を作ったら、その id で [[env.preview.kv_namespaces]] を書く。
+# それまでは保存先なし（画面は開くが、保存と読み込みはエラーになる）。
+[env.preview]
+kv_namespaces = []
+
+# vars は本番と同じ値（env ごとに全部書かないとデプロイ時の検証で落ちる）。
+[env.preview.vars]
+CF_ACCESS_TEAM_DOMAIN = "sinoda1114.cloudflareaccess.com"
+CF_ACCESS_AUD = "b544090bafed742504e1072177701fcc7c80d51d3b6c0c092f36e43a2e0b5e3f"
