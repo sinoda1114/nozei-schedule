@@ -238,7 +238,7 @@ export function App(): ReactNode {
               onImport: () => fileInput.current?.click(),
               onReload: () => void sched.reload(),
               onRegisterPasskey: passkeySupported() && getToken() ? () => void onRegisterPasskey() : undefined,
-              onLogout: sched.logout,
+              onLogout: () => void sched.logout(),
             }}
           />
         </div>
