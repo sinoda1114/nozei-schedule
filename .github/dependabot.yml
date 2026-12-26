@@ -12,6 +12,18 @@ updates:
       interval: weekly
     # 1 度に開く更新 PR の上限（レビュー負荷の抑制）。
     open-pull-requests-limit: 10
+    # 版をそろえないと動かない組は、1 つの PR にまとめる（別々だと CI が必ず落ちる）。
+    groups:
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+      heroui:
+        patterns: ["@heroui/*", "react-aria", "react-aria-components", "@internationalized/date"]
+      simplewebauthn:
+        patterns: ["@simplewebauthn/*"]
+      vite:
+        patterns: ["vite", "@vitejs/*"]
+      vitest:
+        patterns: ["vitest", "@vitest/*"]
     # PR タイトルに付与する接頭辞（コミット履歴の見通し向上）。
     commit-message:
       prefix: "deps"
