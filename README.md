@@ -100,6 +100,25 @@ npm run deploy
 > Actions タブ → Deploy → Run workflow（main のみ有効）。
 > ロールバックは `npx wrangler pages deployment rollback`。
 
+### プレビューの保存先
+
+`wrangler.toml` の `[env.preview]` で、プレビューは本番の KV につながらないようにしている
+（本番の id を書くとテストが落ちる）。プレビュー専用の KV を使うときは次のようにする。
+
+```bash
+wrangler kv namespace create nozei-schedule-preview
+```
+
+出力された id で、`[env.preview]` の `kv_namespaces = []` を消し、末尾に次を足す。
+
+```toml
+[[env.preview.kv_namespaces]]
+binding = "SCHEDULE_KV"
+id = "<プレビュー用の id>"
+```
+
+設定はデプロイした時点のものが使われるため、以前に作ったプレビューは古い保存先のまま動く。
+
 ## データとバックアップ
 
 - 実データは KV に1個の JSON として入る。キーは Access の利用者なら `schedule:doc:<email>`、
