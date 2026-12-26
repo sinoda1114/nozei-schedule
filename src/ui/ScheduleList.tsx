@@ -3,19 +3,9 @@ import { Button, Card, Chip } from '@heroui/react';
 import { type ReactNode } from 'react';
 import { daysUntil, isOverdue, sortByDue } from '../lib/calc';
 import { formatDate, formatRelativeDays, formatYen } from '../lib/format';
-import { CATEGORY_LABELS, type ScheduleItem, type TaxCategory } from '../types';
+import { CATEGORY_LABELS, type ScheduleItem } from '../types';
+import { categoryColor } from './categoryColor';
 import { CheckBox } from './CheckBox';
-
-const CATEGORY_VAR: Record<TaxCategory, string> = {
-  residence:   'var(--cat-residence)',
-  income:      'var(--cat-income)',
-  business:    'var(--cat-business)',
-  property:    'var(--cat-property)',
-  vehicle:     'var(--cat-vehicle)',
-  consumption: 'var(--cat-consumption)',
-  withholding: 'var(--cat-withholding)',
-  other:       'var(--cat-other)',
-};
 
 interface RowHandlers {
   onTogglePaid: (id: string, paid: boolean) => void;
@@ -53,7 +43,7 @@ function Row({ item, today, on }: { item: ScheduleItem; today: string; on: RowHa
       data-testid="schedule-row"
       className={`sched-row border-l-4 p-4 shadow-[0_1px_2px_rgba(0,0,0,0.25)] ring-1 ring-inset ring-border/60 transition-all duration-150 hover:-translate-y-px hover:shadow-[0_8px_24px_-8px_rgba(0,0,0,0.5)] hover:ring-border ${item.paid ? 'opacity-55' : ''}`}
       style={{
-        borderLeftColor: CATEGORY_VAR[item.category],
+        borderLeftColor: categoryColor(item.category),
         ...(overdue
           ? { background: 'color-mix(in oklch, var(--overdue) 11%, var(--surface))' }
           : {}),

@@ -1,11 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { E2E_PASSPHRASE } from './fixtures';
-
-const PNG_1PX = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
-  'base64',
-);
+import { PNG_1PX, login } from './fixtures';
 
 async function addItem(page: Page, label: string, approx = false): Promise<void> {
   await page.getByTestId('add-btn').click();
@@ -19,10 +14,7 @@ async function addItem(page: Page, label: string, approx = false): Promise<void>
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
-  await page.getByTestId('recovery-input').fill(E2E_PASSPHRASE);
-  await page.getByTestId('recovery-submit').click();
-  await expect(page.getByTestId('topbar')).toBeVisible();
+  await login(page);
 });
 
 test('一覧のチェックを続けて2件押すと、どちらも支払済みで保存される', async ({ page }) => {

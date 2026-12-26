@@ -36,9 +36,9 @@ git worktree remove ../nozei-schedule-<topic>   # マージ後に撤去
 
 ## 3. デプロイは「git 駆動・単一オーナー」（手動 CLI 禁止）
 
-- **`main にマージ ＝ 本番(Production)自動デプロイ`** に一本化（Cloudflare Pages の Git 連携）。
+- **`main にマージ ＝ 本番(Production)自動デプロイ`** に一本化（`.github/workflows/deploy.yml`）。
 - **手動デプロイは原則禁止**（本番状態の二重化を防ぐ）。緊急時のみ番人が実施し、必ず記録。
-- **PR ごとに自動でプレビュー URL が発行**される。→ **機能別の動作確認はプレビュー URL で**。本番は main だけ。
+- PR ごとのプレビュー URL は無い。機能別の動作確認は `npm run preview` と E2E で行う。
 - 環境変数は Cloudflare Pages ダッシュボードが正本（`.env.local` はローカル dev 用、リポに出さない）。
 - 短時間の連続マージで自動デプロイを取りこぼすことがある。**マージ後は Production の発火を確認**する。
 

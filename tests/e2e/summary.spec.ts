@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { E2E_PASSPHRASE } from './fixtures';
+import { login } from './fixtures';
 
 // Summaryカードの表示退行テスト。
 // 数値が折り返し・クリップなく1行で表示されることをビューポートを変えて検証する。
@@ -8,10 +8,7 @@ import { E2E_PASSPHRASE } from './fixtures';
 // - クリップ検出: Range API で実テキスト幅 > 要素幅
 
 async function loginAndLoadSeed(page: import('@playwright/test').Page): Promise<void> {
-  await page.goto('/');
-  await page.getByTestId('recovery-input').fill(E2E_PASSPHRASE);
-  await page.getByTestId('recovery-submit').click();
-  await expect(page.getByTestId('topbar')).toBeVisible();
+  await login(page);
   // データがなければサンプルを読み込んで金額を表示させる
   const rows = page.getByTestId('schedule-row');
   if ((await rows.count()) === 0) {
@@ -44,56 +41,17 @@ async function expectSingleLineNoClip(locator: import('@playwright/test').Locato
 }
 
 test.describe('Summaryカード', () => {
-  test('640px(sm境界): 4枚の金額が1行・クリップなしで表示される', async ({ page }) => {
-    // sm:grid-cols-4 に切り替わる最小幅。ここが最もカードが狭くなる危険ゾーン。
-    await page.setViewportSize({ width: 640, height: 800 });
-    await loginAndLoadSeed(page);
+  // 640px は 4 列（sm:grid-cols-4）に切り替わる幅で、カードが最も狭くなる。
+  for (const width of [320, 375, 640, 1280]) {
+    test(`幅 ${width}px: 4枚の金額が1行・クリップなしで表示される`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await loginAndLoadSeed(page);
 
-    const values = page.getByTestId('summary-value');
-    await expect(values.first()).toBeVisible();
-    expect(await values.count()).toBe(4);
-
-    for (let i = 0; i < 4; i++) {
-      await expectSingleLineNoClip(values.nth(i));
-    }
-  });
-
-  test('デスクトップ(1280px): 4枚の金額が1行・クリップなしで表示される', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await loginAndLoadSeed(page);
-
-    const values = page.getByTestId('summary-value');
-    await expect(values.first()).toBeVisible();
-    expect(await values.count()).toBe(4);
-
-    for (let i = 0; i < 4; i++) {
-      await expectSingleLineNoClip(values.nth(i));
-    }
-  });
-
-  test('モバイル(375px): 4枚の金額が1行・クリップなしで表示される', async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await loginAndLoadSeed(page);
-
-    const values = page.getByTestId('summary-value');
-    await expect(values.first()).toBeVisible();
-
-    for (let i = 0; i < 4; i++) {
-      await expectSingleLineNoClip(values.nth(i));
-    }
-  });
-
-  test('ナロー(320px): 4枚の金額が1行・クリップなしで表示される', async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 568 });
-    await loginAndLoadSeed(page);
-
-    const values = page.getByTestId('summary-value');
-    await expect(values.first()).toBeVisible();
-
-    for (let i = 0; i < 4; i++) {
-      await expectSingleLineNoClip(values.nth(i));
-    }
-  });
+      const values = page.getByTestId('summary-value');
+      await expect(values).toHaveCount(4);
+      for (const value of await values.all()) await expectSingleLineNoClip(value);
+    });
+  }
 
   test('集計セクションに4枚のカードが存在し各ラベルが表示される', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });

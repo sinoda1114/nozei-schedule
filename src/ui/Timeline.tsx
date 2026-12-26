@@ -1,21 +1,10 @@
 // 年間納付タイムライン（SVG）。棒の高さ=金額、色=税目、点線=予測、中抜き=金額未登録。
-// 旧 ui/timeline.ts（HTML文字列）の純粋ロジックを React/JSX に移植したもの。
 
 import { Fragment, type ReactNode } from 'react';
 import { nextUnpaid, sortByDue } from '../lib/calc';
 import { formatMonthDay, formatYen, parseYmd } from '../lib/format';
 import { type ScheduleItem, type TaxCategory } from '../types';
-
-const CATEGORY_VAR: Record<TaxCategory, string> = {
-  residence:   'var(--cat-residence)',
-  income:      'var(--cat-income)',
-  business:    'var(--cat-business)',
-  property:    'var(--cat-property)',
-  vehicle:     'var(--cat-vehicle)',
-  consumption: 'var(--cat-consumption)',
-  withholding: 'var(--cat-withholding)',
-  other:       'var(--cat-other)',
-};
+import { categoryColor } from './categoryColor';
 
 const BASE_Y = 150;
 const TOP_Y = 30;
@@ -45,7 +34,7 @@ function Bar({
   const y = BASE_Y - h;
   const x = cx - barW / 2;
   const hollow = item.amount === null;
-  const color = CATEGORY_VAR[item.category];
+  const color = categoryColor(item.category);
   const labelY = y - 8;
   const amountLabel = hollow ? '未登録' : formatYen(item.amount, item.amountApprox);
 
@@ -108,38 +97,26 @@ export function timelineRangeLabel(items: readonly ScheduleItem[]): string {
   return `${start}〜${end}`;
 }
 
+const LEGEND: [TaxCategory, string][] = [
+  ['residence', '市県民税'],
+  ['income', '所得税'],
+  ['business', '事業税'],
+  ['property', '固定資産税'],
+  ['vehicle', '自動車税'],
+  ['consumption', '消費税'],
+  ['withholding', '源泉所得税'],
+];
+
 /** タイムラインの凡例 */
 export function TimelineLegend(): ReactNode {
   return (
     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-3 px-1 pt-2 text-xs text-muted">
-      <span className="inline-flex items-center gap-1.5">
-        <span className="size-3 rounded-[3px]" style={{ background: 'var(--cat-residence)' }} />
-        市県民税
-      </span>
-      <span className="inline-flex items-center gap-1.5">
-        <span className="size-3 rounded-[3px]" style={{ background: 'var(--cat-income)' }} />
-        所得税
-      </span>
-      <span className="inline-flex items-center gap-1.5">
-        <span className="size-3 rounded-[3px]" style={{ background: 'var(--cat-business)' }} />
-        事業税
-      </span>
-      <span className="inline-flex items-center gap-1.5">
-        <span className="size-3 rounded-[3px]" style={{ background: 'var(--cat-property)' }} />
-        固定資産税
-      </span>
-      <span className="inline-flex items-center gap-1.5">
-        <span className="size-3 rounded-[3px]" style={{ background: 'var(--cat-vehicle)' }} />
-        自動車税
-      </span>
-      <span className="inline-flex items-center gap-1.5">
-        <span className="size-3 rounded-[3px]" style={{ background: 'var(--cat-consumption)' }} />
-        消費税
-      </span>
-      <span className="inline-flex items-center gap-1.5">
-        <span className="size-3 rounded-[3px]" style={{ background: 'var(--cat-withholding)' }} />
-        源泉所得税
-      </span>
+      {LEGEND.map(([category, label]) => (
+        <span key={category} className="inline-flex items-center gap-1.5">
+          <span className="size-3 rounded-[3px]" style={{ background: categoryColor(category) }} />
+          {label}
+        </span>
+      ))}
       <span className="inline-flex items-center gap-1.5">
         <span
           className="inline-block w-4"

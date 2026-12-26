@@ -1,6 +1,6 @@
 // 共有認証ライブラリ（Pages Functions 横断）。
 // 認証方式: ログイン成功で HMAC 署名セッショントークンを発行し、以後 Bearer で送る。
-// 移行期間は「セッション or 旧パスフレーズ(生)」の両方を受理してロックアウトを防ぐ。
+// 旧クライアント向けに、リカバリコードそのものの Bearer も受理する。
 //
 // _lib/ は先頭アンダースコアのため Pages はルートとして公開しない（共有コード置き場）。
 
@@ -154,12 +154,10 @@ export async function verifyChallengeToken(
   }
 }
 
-// ---- パスフレーズ照合（旧方式・フォールバック/リカバリ） ----
+// ---- リカバリコード照合 ----
 export async function verifyPassphrase(token: string, env: AuthEnv): Promise<boolean> {
-  const expected = env.APP_PASSPHRASE;
-  if (!expected || !token) return false;
-  const [ta, tb] = await Promise.all([sha256(token), sha256(expected)]);
-  return timingSafeEqual(ta, tb);
+  if (!env.APP_PASSPHRASE || !token) return false;
+  return timingSafeEqualStr(token, env.APP_PASSPHRASE);
 }
 
 // ---- リクエストから Bearer 抽出 ----
@@ -169,16 +167,10 @@ export function bearerToken(request: Request): string | null {
   return token || null;
 }
 
-/**
- * API アクセス可否。セッショントークン優先、無効なら移行用に旧パスフレーズ(生Bearer)も受理。
- * 旧パスフレーズ受理は移行完了後に external フラグで切れるよう独立関数にしている。
- */
 export async function isAuthorized(request: Request, env: AuthEnv): Promise<boolean> {
   const token = bearerToken(request);
   if (!token) return false;
-  if (await verifySession(token, env)) return true;
-  if (await verifyPassphrase(token, env)) return true; // 移行フォールバック
-  return false;
+  return (await verifySession(token, env)) || (await verifyPassphrase(token, env));
 }
 
 /** 認証済みの主体。Access の利用者か、アプリのセッション/リカバリコードの利用者か。 */

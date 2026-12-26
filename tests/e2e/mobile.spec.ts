@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { E2E_PASSPHRASE } from './fixtures';
+import { login } from './fixtures';
 
 // スマホ幅でのレイアウト崩れ回帰テスト。
 // 既知の崩れ: 明細行が固定多カラムのままで、ラベルが1文字ずつ折返し＋「削除」が画面外へはみ出す。
@@ -11,10 +11,7 @@ test.use({ viewport: { width: 390, height: 844 } });
 test('スマホ幅で横スクロール(はみ出し)が発生せず、行の操作ボタンが画面内に収まる', async ({
   page,
 }) => {
-  await page.goto('/');
-  await page.getByTestId('recovery-input').fill(E2E_PASSPHRASE);
-  await page.getByTestId('recovery-submit').click();
-  await expect(page.getByTestId('topbar')).toBeVisible();
+  await login(page);
 
   // 行が無ければサンプル投入
   if ((await page.getByTestId('schedule-row').count()) === 0) {

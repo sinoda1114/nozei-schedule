@@ -5,7 +5,7 @@
 データは Cloudflare KV に保存する。
 
 - フロント: Vite + React 19 + TypeScript / UI は HeroUI v3（Tailwind CSS v4）
-- API: Cloudflare Pages Functions (`functions/api/schedule.ts`)
+- API: Cloudflare Pages Functions (`functions/api/`)
 - 保存: Cloudflare KV（スケジュール全体を1個のJSONドキュメントで保持）
 - 認証: 本番は Cloudflare Access（Zero Trust）をホスト名全体に適用済み。
   アプリ層はさらにパスキー(WebAuthn/FIDO2) を主、リカバリコード（旧称パスフレーズ）を保険に、
@@ -18,6 +18,7 @@
 ## 機能
 
 - 納付予定の追加 / 編集 / 削除
+- 納付書の画像・動画から AI（Gemini）で予定を取り込み
 - 支払済みチェック、期限超過のハイライト、「次の納付」表示
 - 年間合計 / 確定分 / 予測分 / 残り（未払い）の集計
 - 税目カテゴリの色分け、概算（「約」「〜月ごろ」）表記
@@ -43,14 +44,15 @@ npm run preview                  # build して wrangler pages dev で起動
 ```
 
 `npm run preview` は `wrangler pages dev` を使うため、ローカルでも KV と
-Functions が動く。ブラウザでパスフレーズ（`.dev.vars` の値）を入力して接続する。
+Functions が動く。ブラウザでリカバリコード（`.dev.vars` の `APP_PASSPHRASE`）を入力して接続する。
+ログインには `SESSION_SECRET` も要る。
 
 ### テスト
 
-純粋ロジック（集計・フォーマット）は vitest、画面の通しは Playwright でテストしている。
+集計・保存・API は vitest、画面の通しは Playwright でテストしている。
 
 ```bash
-npm test          # vitest（純粋ロジック）
+npm test          # vitest
 npm run test:e2e  # Playwright（build → wrangler pages dev を自動起動）
 ```
 
@@ -80,8 +82,10 @@ wrangler login
 #    [[kv_namespaces]] の id に貼り付ける
 wrangler kv namespace create SCHEDULE_KV
 
-# 2) 認証パスフレーズを Secret として登録（本番用に十分長いランダム値を）
+# 2) Secret を登録（どちらも十分長いランダム値を。SESSION_SECRET はセッションの署名鍵）
 wrangler pages secret put APP_PASSPHRASE
+wrangler pages secret put SESSION_SECRET
+wrangler pages secret put ANALYZER_API_KEY   # 任意。無ければ画像の読み取りは見本を返す
 
 # 3) 初回のみ手動デプロイ（プロジェクト作成のため）
 npm run deploy
@@ -96,14 +100,16 @@ npm run deploy
 
 ## データとバックアップ
 
-- 実データは KV のキー `schedule:doc` に1個のJSONとして入る。
+- 実データは KV に1個の JSON として入る。キーは Access の利用者なら `schedule:doc:<email>`、
+  アプリの認証だけなら `schedule:doc`。
 - アプリの「⋯」メニューから JSON エクスポート/インポートが可能。
   端末移行や手動バックアップに使える。
 - 初回など空のときは「サンプルを読み込む」で初期予定（`src/lib/seed.ts`）を投入できる。
 
 ## セキュリティ注意
 
-- アクセス制御は Cloudflare Access（ホスト名全体）+ アプリ層のパスキー/パスフレーズの二重。
-  パスフレーズは十分長いランダム値にし、漏れたら `wrangler pages secret put APP_PASSPHRASE` で更新する。
-- ブラウザ側はパスフレーズを `localStorage` に保持する（共有PCでは「パスフレーズを変更」で消去）。
+- アクセス制御は Cloudflare Access（ホスト名全体）+ アプリ層のパスキー/リカバリコードの二重。
+  リカバリコードが漏れたら `APP_PASSPHRASE` と `SESSION_SECRET` の両方を更新する
+  （発行済みのセッションは 30 日有効で、`SESSION_SECRET` を変えないと無効にならない）。
+- ブラウザ側はセッショントークンを `localStorage` に保持する（共有PCではログアウトで消去）。
 - 機密度の高い個人情報（口座番号など）は登録しない想定。金額と予定の管理に留める。

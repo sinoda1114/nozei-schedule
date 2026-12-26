@@ -1,5 +1,5 @@
 // 解析候補の確認モーダル。チェックした候補だけを取り込む（誤抽出を弾く）。
-// 個別の細かな編集は取り込み後に既存の「編集」モーダルで行う想定（側ではチェック取捨のみ）。
+// 内容の編集は取り込み後に「編集」モーダルで行う。
 
 import { Button, Chip, Modal } from '@heroui/react';
 import { useEffect, useState, type ReactNode } from 'react';

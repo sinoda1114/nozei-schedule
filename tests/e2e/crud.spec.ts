@@ -1,14 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-import { E2E_PASSPHRASE } from './fixtures';
+import { login } from './fixtures';
 
 test('リカバリコードログイン → 追加モーダルで明細を1件追加できる', async ({ page }) => {
-  await page.goto('/');
-
-  // ログイン
-  await page.getByTestId('recovery-input').fill(E2E_PASSPHRASE);
-  await page.getByTestId('recovery-submit').click();
-  await expect(page.getByTestId('topbar')).toBeVisible();
+  await login(page);
 
   const before = await page.getByTestId('schedule-row').count();
 
