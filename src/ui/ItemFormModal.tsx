@@ -4,7 +4,6 @@
 import {
   Button,
   Calendar,
-  Checkbox,
   DatePicker,
   Input,
   Label,
@@ -19,6 +18,7 @@ import { DateInput, DateSegment, Group } from 'react-aria-components';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { today as todayStr } from '../lib/today';
 import { CATEGORY_LABELS, type ScheduleItem, type TaxCategory } from '../types';
+import { CheckBox } from './CheckBox';
 
 const CATEGORY_OPTIONS: TaxCategory[] = [
   'residence', 'income', 'business', 'property', 'vehicle', 'consumption', 'withholding', 'other',
@@ -147,7 +147,8 @@ export function ItemFormModal({
     }
 
     const isPaid = form.status === 'paid';
-    const entryStatus = form.status !== 'paid' ? form.status : 'confirmed';
+    // 支払済みでも確定/予測の別は残す（支払いを取り消したときに元へ戻すため）。
+    const entryStatus = form.status === 'paid' ? (existing?.status ?? 'confirmed') : form.status;
     const item: ScheduleItem = {
       id: existing?.id ?? crypto.randomUUID(),
       dueDate,
@@ -196,7 +197,7 @@ export function ItemFormModal({
               </Select>
 
               <TextField value={form.label} onChange={(v) => set('label', v)} isRequired>
-                <Label>表示名 *</Label>
+                <Label>表示名</Label>
                 <Input name="label" placeholder="例: 市民税・県民税 第1期" />
               </TextField>
 
@@ -206,13 +207,13 @@ export function ItemFormModal({
                   onChange={(v) => set('dueDate', v?.toString() ?? '')}
                   isRequired
                 >
-                  <Label>納付期限 *</Label>
+                  <Label>納付期限</Label>
                   <DateTriggerGroup />
                   <DateCalendarPopover />
                 </DatePicker>
-                <Checkbox isSelected={form.dueApprox} onChange={(v) => set('dueApprox', v)}>
+                <CheckBox isSelected={form.dueApprox} onChange={(v) => set('dueApprox', v)}>
                   「〜月ごろ」表記
-                </Checkbox>
+                </CheckBox>
               </div>
 
               <div className="grid grid-cols-[1fr_auto] items-end gap-3.5">
@@ -220,9 +221,9 @@ export function ItemFormModal({
                   <Label>金額（円）</Label>
                   <Input name="amount" placeholder="未登録は空欄" inputMode="numeric" />
                 </TextField>
-                <Checkbox isSelected={form.amountApprox} onChange={(v) => set('amountApprox', v)}>
+                <CheckBox isSelected={form.amountApprox} onChange={(v) => set('amountApprox', v)}>
                   「約」概算
-                </Checkbox>
+                </CheckBox>
               </div>
 
               <Select

@@ -33,6 +33,11 @@ describe('timelineRangeLabel', () => {
     expect(timelineRangeLabel(items)).toBe('2026年6月〜2027年1月');
   });
 
+  test('期限なしは範囲に数えない', () => {
+    const items = [item('b', '2026-11-30'), item('x', ''), item('a', '2026-06-30')];
+    expect(timelineRangeLabel(items)).toBe('2026年6月〜11月');
+  });
+
   test('順不同でも昇順で範囲を出す', () => {
     const items = [item('b', '2027-01-31'), item('a', '2026-06-30')];
     expect(timelineRangeLabel(items)).toBe('2026年6月〜2027年1月');

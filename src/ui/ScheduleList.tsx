@@ -1,9 +1,10 @@
 // 納付予定一覧（HeroUI Card 行 + Chip + Checkbox + Button）。
-import { Button, Card, Checkbox, Chip } from '@heroui/react';
+import { Button, Card, Chip } from '@heroui/react';
 import { type ReactNode } from 'react';
 import { daysUntil, isOverdue, sortByDue } from '../lib/calc';
 import { formatDate, formatRelativeDays, formatYen } from '../lib/format';
 import { CATEGORY_LABELS, type ScheduleItem, type TaxCategory } from '../types';
+import { CheckBox } from './CheckBox';
 
 const CATEGORY_VAR: Record<TaxCategory, string> = {
   residence:   'var(--cat-residence)',
@@ -59,10 +60,10 @@ function Row({ item, today, on }: { item: ScheduleItem; today: string; on: RowHa
       }}
     >
       <div className="sched-row__check">
-        <Checkbox
+        <CheckBox
           isSelected={item.paid}
           onChange={(v) => on.onTogglePaid(item.id, v)}
-          aria-label="支払済みにする"
+          aria-label={`「${item.label}」を支払済みにする`}
           data-testid="toggle-paid"
         />
       </div>
@@ -100,14 +101,14 @@ function Row({ item, today, on }: { item: ScheduleItem; today: string; on: RowHa
       </div>
 
       <div className="sched-row__actions flex gap-1">
-        <Button size="sm" variant="ghost" onPress={() => on.onEdit(item.id)} aria-label="編集">
+        <Button size="sm" variant="ghost" onPress={() => on.onEdit(item.id)} aria-label={`「${item.label}」を編集`}>
           編集
         </Button>
         <Button
           size="sm"
           variant="danger-soft"
           onPress={() => on.onDelete(item.id)}
-          aria-label="削除"
+          aria-label={`「${item.label}」を削除`}
         >
           削除
         </Button>

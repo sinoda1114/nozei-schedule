@@ -48,6 +48,16 @@ export class ConflictError extends Error {
   }
 }
 
+/**
+ * 認証切れの間、Cloudflare Access は API もログイン画面へリダイレクトする。
+ * fetch で追うと CORS エラーになり通信障害と区別できないので、redirect: 'manual' と組で使う。
+ */
+export function assertNotLoginRedirect(res: Response): void {
+  if (res.type === 'opaqueredirect') {
+    throw new ApiError('ログインの有効期限が切れました。ページを再読み込みしてください。');
+  }
+}
+
 const ENDPOINT = '/api/schedule';
 
 /** Cloudflare Pages Functions (/api/schedule) 経由で KV に読み書きする実装。 */
@@ -62,10 +72,11 @@ export class RemoteRepository implements ScheduleRepository {
   async load(): Promise<ScheduleDoc> {
     let res: Response;
     try {
-      res = await fetch(ENDPOINT, { headers: { ...this.authHeader() } });
+      res = await fetch(ENDPOINT, { headers: { ...this.authHeader() }, redirect: 'manual' });
     } catch {
       throw new ApiError('サーバーに接続できませんでした');
     }
+    assertNotLoginRedirect(res);
     if (res.status === 401) throw new AuthError();
     if (!res.ok) throw new ApiError(`読み込みに失敗しました (${res.status})`);
     const json = (await res.json()) as unknown;
@@ -83,10 +94,12 @@ export class RemoteRepository implements ScheduleRepository {
           ...this.authHeader(),
         },
         body: JSON.stringify(doc),
+        redirect: 'manual',
       });
     } catch {
       throw new ApiError('サーバーに接続できませんでした');
     }
+    assertNotLoginRedirect(res);
     if (res.status === 401) throw new AuthError();
     if (res.status === 409) {
       const current = await readCurrentUpdatedAt(res);
